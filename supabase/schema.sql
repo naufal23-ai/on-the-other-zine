@@ -22,7 +22,7 @@ create table if not exists public.zine_projects (
   id text not null,
   user_id uuid not null references public.profiles(id) on delete cascade,
   title text not null,
-  template_id text not null check (template_id in ('mini-8', 'saddle-stitch', 'poster-fold', 'square-twist', 'tulip-fold')),
+  template_id text not null check (template_id in ('mini-8', 'saddle-stitch', 'poster-fold', 'square-twist', 'tulip-fold', 'folder-tabs', 'flexagon', 'tunnel-book')),
   payload jsonb not null,
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now(),
@@ -32,7 +32,7 @@ create table if not exists public.zine_projects (
 -- Lipat Kincir dan Lipat Tulip ditambahkan belakangan: basis data lama perlu batasan baru.
 alter table public.zine_projects drop constraint if exists zine_projects_template_id_check;
 alter table public.zine_projects add constraint zine_projects_template_id_check
-  check (template_id in ('mini-8', 'saddle-stitch', 'poster-fold', 'square-twist', 'tulip-fold'));
+  check (template_id in ('mini-8', 'saddle-stitch', 'poster-fold', 'square-twist', 'tulip-fold', 'folder-tabs', 'flexagon', 'tunnel-book'));
 
 -- 3. Arsip dan lapak ----------------------------------------------------------
 create table if not exists public.catalog_items (

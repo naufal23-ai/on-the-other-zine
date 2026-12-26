@@ -4,22 +4,61 @@ import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
   BackSide,
+  BufferAttribute,
+  BufferGeometry,
   FrontSide,
-  PlaneGeometry,
   type Group,
   type Texture,
 } from "three";
+import { TAB_DEPTH, folderCutaways, folderSlot, isWidePage, tabExtent } from "@/lib/folder";
 import type { PageSource } from "@/lib/render/page";
 import { pageTexture } from "./textures";
 
 const SEGMENTS = 18;
+const TAB_SEGMENTS = 10;
+
+/** Satu kolom daun: jarak dari jilid, lalu batas atas dan bawah kertasnya (0..1). */
+interface Column {
+  at: number;
+  top: number;
+  bottom: number;
+}
+
+/** Badan halaman, ditambah tab indeks di ujungnya bila daun ini sampul booklet Folder Tab. */
+function leafColumns(tab: number | null): Column[] {
+  const body = Array.from({ length: SEGMENTS + 1 }, (_, i): Column => ({ at: i / SEGMENTS, top: 0, bottom: 1 }));
+  if (tab === null) return body;
+  const ears = Array.from({ length: TAB_SEGMENTS + 1 }, (_, i): Column => {
+    const u = i / TAB_SEGMENTS;
+    const [top, bottom] = tabExtent(tab, u);
+    return { at: 1 + u * TAB_DEPTH, top, bottom };
+  });
+  return [...body, ...ears];
+}
+
+function leafGeometry(columns: Column[]): BufferGeometry {
+  const n = columns.length;
+  const width = columns[n - 1].at;
+  const g = new BufferGeometry();
+  g.setAttribute("position", new BufferAttribute(new Float32Array(n * 6), 3));
+  g.setAttribute("normal", new BufferAttribute(new Float32Array(n * 6), 3));
+  const uv = [...columns.map((c) => [c.at / width, 1 - c.top]), ...columns.map((c) => [c.at / width, 1 - c.bottom])];
+  g.setAttribute("uv", new BufferAttribute(new Float32Array(uv.flat()), 2));
+  g.setIndex(
+    Array.from({ length: n - 1 }, (_, i) => i)
+      // Pangkal tab menempel di ujung badan; di antara keduanya tidak ada kertas.
+      .filter((i) => columns[i + 1].at > columns[i].at)
+      .flatMap((i) => [i, i + n, i + 1, i + n, i + n + 1, i + 1])
+  );
+  return g;
+}
 /** Hanya halaman di sekitar yang terbuka yang dimuat ke kartu grafis. */
 const KEEP_AROUND = 2;
 /** Pengguna yang meminta sedikit gerak langsung melihat halaman tujuannya. */
 const easeFor = (delta: number, speed: number) =>
   matchMedia("(prefers-reduced-motion: reduce)").matches ? 1 : 1 - Math.exp(-Math.min(delta, 0.05) * speed);
 
-function useTextures(pages: PageSource[], aspect: number, spread: number) {
+function useTextures(pages: PageSource[], aspect: number, spread: number, folderTotal?: number) {
   const [textures, setTextures] = useState<Map<number, Texture>>(new Map());
   const cache = useRef(new Map<number, Texture>());
   const loading = useRef(new Set<number>());
@@ -49,7 +88,10 @@ function useTextures(pages: PageSource[], aspect: number, spread: number) {
     pages.forEach((source, i) => {
       if (!near(i) || cache.current.has(i) || loading.current.has(i)) return;
       loading.current.add(i);
-      pageTexture(source, aspect, 1024)
+      const wide = folderTotal !== undefined && isWidePage(i, folderTotal);
+      // Sampul bercoak dilubangi di teksturnya; tab sudah berupa bentuk daunnya.
+      const holes = folderTotal !== undefined && !wide ? folderCutaways(i, folderTotal) : [];
+      pageTexture(source, wide ? aspect * (1 + TAB_DEPTH) : aspect, 1024, holes)
         .then((texture) => {
           loading.current.delete(i);
           if (!alive && !near(i)) {
@@ -65,7 +107,7 @@ function useTextures(pages: PageSource[], aspect: number, spread: number) {
     return () => {
       alive = false;
     };
-  }, [pages, aspect, spread]);
+  }, [pages, aspect, spread, folderTotal]);
 
   return textures;
 }
@@ -77,6 +119,8 @@ function Leaf({
   aspect,
   front,
   back,
+  tab = null,
+  paper = ["#f7f2e6", "#f7f2e6"],
 }: {
   index: number;
   total: number;
@@ -84,11 +128,16 @@ function Leaf({
   aspect: number;
   front: Texture | null;
   back: Texture | null;
+  /** Tab booklet ke berapa, atau null bila daunnya persegi panjang biasa. */
+  tab?: number | null;
+  /** Warna kedua sisi selama gambarnya belum dimuat. */
+  paper?: [string, string];
 }) {
   const h = 1 / aspect;
-  const geometry = useMemo(() => new PlaneGeometry(1, h, SEGMENTS, 1), [h]);
+  const columns = useMemo(() => leafColumns(tab), [tab]);
+  const geometry = useMemo(() => leafGeometry(columns), [columns]);
   const progress = useRef(open ? 1 : 0);
-  const drawn = useRef(-1);
+  const drawn = useRef<{ p: number; geometry: BufferGeometry | null }>({ p: -1, geometry: null });
   const invalidate = useThree((s) => s.invalidate);
 
   useEffect(() => () => geometry.dispose(), [geometry]);
@@ -104,8 +153,8 @@ function Leaf({
       progress.current = target;
     }
     const p = progress.current;
-    if (p === drawn.current) return;
-    drawn.current = p;
+    if (p === drawn.current.p && geometry === drawn.current.geometry) return;
+    drawn.current = { p, geometry };
 
     // Ujung kertas tertinggal di belakang pangkalnya, seperti dibalik jari.
     const position = geometry.attributes.position;
@@ -114,17 +163,18 @@ function Leaf({
     const depth = -(index * (1 - p) + (total - 1 - index) * p) * 0.006;
     let x = 0;
     let z = depth + lift * 0.02;
-    const step = 1 / SEGMENTS;
-    for (let i = 0; i <= SEGMENTS; i++) {
-      const s = i * step;
+    const n = columns.length;
+    for (let i = 0; i < n; i++) {
+      const { at: s, top, bottom } = columns[i];
       if (i > 0) {
+        const step = s - columns[i - 1].at;
         const bend = 0.34 * Math.exp(-s * 7) * resting;
         const angle = Math.PI * p - lift * 0.75 * (s - 0.25) + bend;
         x += Math.cos(angle) * step;
         z += Math.sin(angle) * step;
       }
-      position.setXYZ(i, x, h / 2, z);
-      position.setXYZ(i + SEGMENTS + 1, x, -h / 2, z);
+      position.setXYZ(i, x, (0.5 - top) * h, z);
+      position.setXYZ(i + n, x, (0.5 - bottom) * h, z);
     }
     position.needsUpdate = true;
     geometry.computeVertexNormals();
@@ -144,10 +194,10 @@ function Leaf({
   return (
     <>
       <mesh geometry={geometry} castShadow receiveShadow frustumCulled={false}>
-        <meshLambertMaterial key={front?.uuid ?? "f"} map={front} color={front ? "#fff" : "#f7f2e6"} side={FrontSide} />
+        <meshLambertMaterial key={front?.uuid ?? "f"} map={front} color={front ? "#fff" : paper[0]} side={FrontSide} alphaTest={0.5} />
       </mesh>
       <mesh geometry={geometry} frustumCulled={false}>
-        <meshLambertMaterial key={mirrored?.uuid ?? "b"} map={mirrored} color={mirrored ? "#fff" : "#f7f2e6"} side={BackSide} />
+        <meshLambertMaterial key={mirrored?.uuid ?? "b"} map={mirrored} color={mirrored ? "#fff" : paper[1]} side={BackSide} alphaTest={0.5} />
       </mesh>
     </>
   );
@@ -157,19 +207,32 @@ function Book({
   pages,
   aspect,
   spread,
+  folderTotal,
 }: {
   pages: PageSource[];
   aspect: number;
   spread: number;
+  folderTotal?: number;
 }) {
   const leaves = Math.ceil(pages.length / 2);
-  const textures = useTextures(pages, aspect, spread);
+  const textures = useTextures(pages, aspect, spread, folderTotal);
+  const tabOf = (leaf: number) => {
+    if (folderTotal === undefined || !isWidePage(leaf * 2, folderTotal)) return null;
+    const slot = folderSlot(leaf * 2, folderTotal);
+    return slot.kind === "booklet" ? slot.section : null;
+  };
+  /** Tab booklet yang jauh tetap berwarna benar walau gambarnya belum dimuat. */
+  const paperOf = (leaf: number): [string, string] | undefined =>
+    folderTotal === undefined
+      ? undefined
+      : [pages[leaf * 2]?.background ?? "#f7f2e6", pages[leaf * 2 + 1]?.background ?? "#f7f2e6"];
+  const reach = folderTotal === undefined ? 1 : 1 + TAB_DEPTH;
   const group = useRef<Group>(null);
   const viewport = useThree((s) => s.viewport);
   const invalidate = useThree((s) => s.invalidate);
   // Saat tertutup bukunya cuma selebar satu halaman, jadi boleh tampil lebih besar.
   const closed = spread === 0 || spread === leaves;
-  const scale = Math.min(viewport.width * (closed ? 0.8 : 0.47), viewport.height * 0.78 * aspect);
+  const scale = Math.min((viewport.width * (closed ? 0.8 : 0.47)) / reach, viewport.height * 0.78 * aspect);
   const shift = spread === 0 ? -0.5 : spread === leaves ? 0.5 : 0;
   const shown = useRef(scale);
 
@@ -206,6 +269,8 @@ function Book({
           aspect={aspect}
           front={textures.get(i * 2) ?? null}
           back={textures.get(i * 2 + 1) ?? null}
+          tab={tabOf(i)}
+          paper={paperOf(i)}
         />
       ))}
     </group>
@@ -217,11 +282,14 @@ export default function FlipBook({
   pages,
   aspect,
   spread,
+  folderTotal,
   className = "",
 }: {
   pages: PageSource[];
   aspect: number;
   spread: number;
+  /** Jumlah halaman utuh bila zine ini Folder Tab. */
+  folderTotal?: number;
   className?: string;
 }) {
   return (
@@ -248,7 +316,7 @@ export default function FlipBook({
           shadow-bias={-0.002}
           shadow-normalBias={0.02}
         />
-        <Book pages={pages} aspect={aspect} spread={spread} />
+        <Book pages={pages} aspect={aspect} spread={spread} folderTotal={folderTotal} />
         <mesh position={[0, 0, -0.5]} receiveShadow>
           <planeGeometry args={[30, 30]} />
           <shadowMaterial opacity={0.3} />

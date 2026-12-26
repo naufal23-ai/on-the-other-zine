@@ -3,8 +3,11 @@
  * Sampul depan tiap booklet melebar jadi tab indeks di tepi kanan yang
  * membagi penuh tinggi halaman dari atas sampai bawah (lima tingkat),
  * menjorok melampaui tepi map. Sampul depan map selebar badan booklet dengan
- * coakan miring di bagian tengah (sejajar tab (1)–(3)) supaya tepi sampul
+ * coakan membulat di bagian tengah (sejajar tab (1)–(3)) supaya tepi sampul
  * booklet pertama ikut mengintip dan keseluruhan tab mudah dipegang.
+ *
+ * Bentuk tiap halaman hanya ditentukan di sini (`pageOutline`); editor, garis
+ * gunting, simulator lipat, dan pembaca 3D semuanya membaca garis yang sama.
  *
  * Urutan halaman proyek (indeks mulai 0, total = 4 + 5 × S):
  *   0              sampul depan folder (luar)
@@ -15,7 +18,7 @@
  *
  * Hanya lembar sampul tiap booklet (halaman 1 dan 2 booklet) yang "lebar"
  * (selebar badan booklet ditambah kedalaman tab). Keempat halaman map
- * selebar badan booklet; hanya sampul depan map yang memiliki coakan miring
+ * selebar badan booklet; hanya sampul depan map yang memiliki coakan
  * masuk ke dalam pada tepi depannya.
  */
 import type { EditorGuide, Pt } from "./twist.ts";
@@ -25,22 +28,27 @@ export const FOLDER_SECTIONS = 5;
 export const FOLDER_SECTION_PAGES = [4, 8, 12];
 /** Kedalaman tab yang menjorok di luar badan booklet, pecahan lebar halaman. */
 export const TAB_DEPTH = 0.065;
-/** Kedalaman coakan miring pada sampul depan map, pecahan lebar halaman. */
+/** Kedalaman coakan pada sampul depan map, pecahan lebar halaman. */
 export const NOTCH_DEPTH = 0.04;
 /** Lebar punggung datar folder; muat lima booklet 12 halaman kertas ±0,12 mm. */
 export const SPINE_MM = 6;
 /** Bleed tepi potong di dalam lembar cetak. */
 export const FORE_BLEED_MM = 3;
 
-/** Kelima tab membagi penuh tinggi halaman (0 sampai 1). */
-const TAB_GAP = 0.006;
-const TAB_CHAMFER = 0.016;
-const TAB_END_CHAMFER = 0.006;
+/**
+ * Tinggi lengkung bahu tab, pecahan tinggi halaman. Kira-kira 0,8 kali
+ * kedalaman tab, jadi bahunya tampak membulat dan bukan runcing.
+ */
+const TAB_SHOULDER = 0.034;
+/** Sudut bulat di ujung atas tab (0) dan ujung bawah tab (4). */
+const TAB_CORNER = { u: 0.5, v: 0.021 };
 
 /** Coakan sampul depan map sejajar dengan tiga tab tengah: (1), (2), dan (3). */
 const NOTCH_TOP = 1 / FOLDER_SECTIONS;
 const NOTCH_BOTTOM = 1 - 1 / FOLDER_SECTIONS;
-const NOTCH_CHAMFER = 0.022;
+const NOTCH_SHOULDER = 0.024;
+/** Jumlah ruas garis lurus untuk satu lengkungan. */
+const CURVE_STEPS = 10;
 
 export const folderTotal = (perSection: number) => 4 + FOLDER_SECTIONS * perSection;
 export const sectionPageCount = (total: number) => (total - 4) / FOLDER_SECTIONS;
@@ -91,32 +99,58 @@ export function folderLabel(index: number, total: number): string {
 
 /** Rentang tegak tab booklet ke-section, membagi penuh tinggi 0..1. */
 export function tabSpan(section: number): [number, number] {
-  const band = 1 / FOLDER_SECTIONS;
-  const top = section === 0 ? 0 : section * band + TAB_GAP / 2;
-  const bottom = section === FOLDER_SECTIONS - 1 ? 1 : (section + 1) * band - TAB_GAP / 2;
-  return [top, bottom];
+  return [section / FOLDER_SECTIONS, (section + 1) / FOLDER_SECTIONS];
 }
 
-/** Rentang tegak coakan miring sampul depan map, sejajar tab (1)–(3). */
+/** Rentang tegak coakan sampul depan map, sejajar tab (1)–(3). */
 export function notchSpan(): [number, number] {
   return [NOTCH_TOP, NOTCH_BOTTOM];
 }
 
+/** Bahu berbentuk S: menyinggung tepi halaman di pangkal dan sejajar tepi di ujung. */
+function shoulder(from: number, height: number): Pt[] {
+  return Array.from({ length: CURVE_STEPS + 1 }, (_, i): Pt => {
+    const w = i / CURVE_STEPS;
+    return [w * w * (3 - 2 * w), from + w * height];
+  });
+}
+
+/** Sudut luar tab yang rata dengan tepi atas halaman. */
+function corner(): Pt[] {
+  // Titiknya sebanyak `shoulder`, jadi garis tab selalu terbelah dua sama panjang.
+  const arc = Array.from({ length: CURVE_STEPS }, (_, i): Pt => {
+    const a = (i / (CURVE_STEPS - 1)) * (Math.PI / 2);
+    return [1 - TAB_CORNER.u * (1 - Math.sin(a)), TAB_CORNER.v * (1 - Math.cos(a))];
+  });
+  return [[0, 0], ...arc];
+}
+
+const flipV = (pts: Pt[]): Pt[] => pts.map(([u, v]): Pt => [u, 1 - v]).reverse();
+
 /**
- * Garis potong tab dalam pecahan: u = 0 di tepi badan booklet, u = 1 di
- * ujung tab; v pecahan tinggi. Bahunya miring supaya tidak mudah sobek;
- * ujung paling atas (0) dan paling bawah (4) rata dengan tepi kertas.
+ * Garis potong tab dalam pecahan, dari atas ke bawah: u = 0 di tepi badan
+ * booklet, u = 1 di ujung tab; v pecahan tinggi. Bahunya membulat; sisi atas
+ * tab (0) dan sisi bawah tab (4) rata dengan tepi kertas.
  */
 export function tabOutline(section: number): Pt[] {
   const [a, b] = tabSpan(section);
-  const topC = section === 0 ? TAB_END_CHAMFER : TAB_CHAMFER;
-  const botC = section === FOLDER_SECTIONS - 1 ? TAB_END_CHAMFER : TAB_CHAMFER;
-  return [
-    [0, a],
-    [1, a + topC],
-    [1, b - botC],
-    [0, b],
-  ];
+  const top = section === 0 ? corner() : shoulder(a, TAB_SHOULDER);
+  const bottom = section === FOLDER_SECTIONS - 1 ? flipV(corner()) : flipV(shoulder(1 - b, TAB_SHOULDER));
+  return [...top, ...bottom];
+}
+
+/** Batas atas dan bawah tab pada kedalaman u (0 di pangkal, 1 di ujung). */
+export function tabExtent(section: number, u: number): [number, number] {
+  const line = tabOutline(section);
+  const half = line.length / 2;
+  const at = (pts: Pt[]) => {
+    // Titik terluar yang masih di bawah u; ruasnya naik dari pangkal ke ujung.
+    let i = 0;
+    while (i < pts.length - 2 && pts[i + 1][0] < u) i++;
+    const [[u0, v0], [u1, v1]] = [pts[i], pts[i + 1]];
+    return u1 === u0 ? v1 : v0 + ((v1 - v0) * (u - u0)) / (u1 - u0);
+  };
+  return [at(line.slice(0, half)), at(line.slice(half).reverse())];
 }
 
 /**
@@ -125,10 +159,8 @@ export function tabOutline(section: number): Pt[] {
  */
 export function notchOutline(): Pt[] {
   return [
-    [0, NOTCH_TOP],
-    [1, NOTCH_TOP + NOTCH_CHAMFER],
-    [1, NOTCH_BOTTOM - NOTCH_CHAMFER],
-    [0, NOTCH_BOTTOM],
+    ...shoulder(NOTCH_TOP, NOTCH_SHOULDER),
+    ...flipV(shoulder(1 - NOTCH_BOTTOM, NOTCH_SHOULDER)),
   ];
 }
 
@@ -137,7 +169,7 @@ export interface FolderLayout {
   page: number;
   /** Kedalaman tab yang menjorok di luar tepi map. */
   tab: number;
-  /** Kedalaman coakan miring yang masuk ke dalam sampul depan map. */
+  /** Kedalaman coakan yang masuk ke dalam sampul depan map. */
   notch: number;
   /** Lebar halaman booklet ditambah tab (ukuran total tertutup termasuk tab). */
   panel: number;
@@ -171,37 +203,78 @@ function foreEdge(index: number, total: number): "kanan" | "kiri" {
   return slot.page % 2 === 1 ? "kanan" : "kiri";
 }
 
+/** Lebar badan halaman bertab dalam persen; sisanya jalur tab. */
+const BODY = 100 / (1 + TAB_DEPTH);
+
+/** Halaman yang tepi depannya dicoak: kedua sisi sampul depan map. */
+const isNotched = (slot: FolderSlot) =>
+  slot.kind === "folder" && (slot.part === "sampul-depan" || slot.part === "dalam-depan");
+
 /**
- * Bagian halaman yang terbuang saat dipotong, dalam persen halaman
- * (x ke kanan, y ke bawah):
- * - sampul depan & dalam depan map: trapesium coakan miring di tengah tepi depan
+ * Bentuk halaman setelah digunting, dalam persen halaman (x ke kanan, y ke
+ * bawah), atau null bila halamannya persegi panjang biasa.
+ */
+export function pageOutline(index: number, total: number): Pt[] | null {
+  const slot = folderSlot(index, total);
+  let edge: Pt[];
+  if (slot.kind === "booklet" && slot.page <= 2) {
+    edge = tabOutline(slot.section).map(([u, v]): Pt => [BODY + u * (100 - BODY), v * 100]);
+    if (slot.section > 0) edge.unshift([BODY, 0]);
+    if (slot.section < FOLDER_SECTIONS - 1) edge.push([BODY, 100]);
+  } else if (isNotched(slot)) {
+    edge = notchOutline().map(([u, v]): Pt => [100 - u * NOTCH_DEPTH * 100, v * 100]);
+    edge = [[100, 0], ...edge, [100, 100]];
+  } else {
+    return null;
+  }
+  const shape: Pt[] = [[0, 0], ...edge, [0, 100]];
+  return foreEdge(index, total) === "kanan" ? shape : shape.map(([x, y]): Pt => [100 - x, y]);
+}
+
+/** Bentuk halaman sebagai nilai `clip-path` CSS. */
+export function outlineClip(outline: Pt[] | null): string | undefined {
+  return outline
+    ? `polygon(${outline.map(([x, y]) => `${x.toFixed(3)}% ${y.toFixed(3)}%`).join(", ")})`
+    : undefined;
+}
+
+/**
+ * Lebar jalur tepi depan yang sebagian besar digunting, dalam pecahan lebar
+ * halaman. Isi penting tidak boleh masuk ke sini.
+ */
+export function edgeInsets(index: number, total: number): { left: number; right: number } {
+  const slot = folderSlot(index, total);
+  const strip =
+    slot.kind === "booklet" && slot.page <= 2 ? 1 - BODY / 100 : isNotched(slot) ? NOTCH_DEPTH : 0;
+  return foreEdge(index, total) === "kanan" ? { left: 0, right: strip } : { left: strip, right: 0 };
+}
+
+/**
+ * Bagian halaman yang terbuang saat dipotong, dalam persen halaman:
+ * - sampul depan & dalam depan map: coakan di tengah tepi depan
  * - halaman sampul & balik sampul booklet: sisa kertas di atas dan bawah tab
  * - sampul belakang map & halaman isi booklet: tidak ada bagian terbuang
  */
 export function folderCutaways(index: number, total: number): Pt[][] {
   const slot = folderSlot(index, total);
   let shapes: Pt[][];
-  if (slot.kind === "folder") {
-    if (slot.part !== "sampul-depan" && slot.part !== "dalam-depan") return [];
-    const depth = NOTCH_DEPTH * 100;
-    const pts = notchOutline().map(([u, v]): Pt => [100 - u * depth, v * 100]);
-    shapes = [pts];
+  if (isNotched(slot)) {
+    shapes = [notchOutline().map(([u, v]): Pt => [100 - u * NOTCH_DEPTH * 100, v * 100])];
+  } else if (slot.kind === "booklet" && slot.page <= 2) {
+    const line = tabOutline(slot.section).map(([u, v]): Pt => [BODY + u * (100 - BODY), v * 100]);
+    const half = line.length / 2;
+    shapes = [
+      [[BODY, 0], [100, 0], ...line.slice(0, half).reverse()],
+      [[BODY, 100], [100, 100], ...line.slice(half)],
+    ];
   } else {
-    if (slot.page > 2) return [];
-    const edge = 100 / (1 + TAB_DEPTH);
-    const [p0, p1, p2, p3] = tabOutline(slot.section).map(([u, v]): Pt => [edge + u * (100 - edge), v * 100]);
-    const topPoly: Pt[] = slot.section === 0 ? [[edge, 0], [100, 0], p1] : [[edge, 0], [100, 0], p1, p0];
-    const botPoly: Pt[] =
-      slot.section === FOLDER_SECTIONS - 1
-        ? [p2, [100, 100], [edge, 100]]
-        : [p3, p2, [100, 100], [edge, 100]];
-    shapes = [topPoly, botPoly];
+    return [];
   }
   if (foreEdge(index, total) === "kanan") return shapes;
   return shapes.map((shape) => shape.map(([x, y]): Pt => [100 - x, y]));
 }
 
-/** Garis bantu editor: bagian terbuang diarsir, tepi booklet di halaman bertab ditandai. */
+/** Garis bantu editor: jejak kertas yang digunting, dan pangkal tab. */
 export function folderGuides(index: number, total: number): EditorGuide[] {
   const guides: EditorGuide[] = folderCutaways(index, total).map((points) => ({
     points,
@@ -210,9 +283,9 @@ export function folderGuides(index: number, total: number): EditorGuide[] {
   }));
   const slot = folderSlot(index, total);
   if (slot.kind === "booklet" && slot.page <= 2) {
-    const edge = 100 / (1 + TAB_DEPTH);
-    const x = foreEdge(index, total) === "kanan" ? edge : 100 - edge;
-    guides.push({ points: [[x, 0], [x, 100]], style: "sambungan" });
+    const x = foreEdge(index, total) === "kanan" ? BODY : 100 - BODY;
+    const [a, b] = tabSpan(slot.section);
+    guides.push({ points: [[x, a * 100], [x, b * 100]], style: "sambungan" });
   }
   return guides;
 }

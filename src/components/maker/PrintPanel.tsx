@@ -7,7 +7,7 @@ import { SheetPreview } from "@/components/SheetPreview";
 import { impose, sideName } from "@/lib/imposition";
 import { checkProject } from "@/lib/preflight";
 import { preparePage } from "@/lib/render/page";
-import { COLOR_MODES, PAPER_SIZES, PAPER_STOCKS, ZINE_TEMPLATES, describeJob, pageLabel } from "@/lib/templates";
+import { COLOR_MODES, PAPER_SIZES, PAPER_STOCKS, ZINE_TEMPLATES, cutsOwnShape, describeJob, hasTutorial, pageLabel } from "@/lib/templates";
 import type { PaperSizeId, PaperStockId, PrintColorMode, ZineProject } from "@/types/zine";
 
 interface Props {
@@ -171,22 +171,27 @@ export function PrintPanel({ project, onChange, onGoToPage }: Props) {
         </div>
 
         <div className="space-y-4">
-          <Check
-            label="Warna sampai ke tepi"
-            note={
-              project.paperSize === "A3+"
-                ? "Bleed 3 mm dan tanda potong. Dipotong jadi A3 pas."
-                : "Bleed 3 mm dan tanda potong. Zine-nya jadi sedikit lebih kecil setelah dipotong."
-            }
-            checked={project.includeBleedMarks}
-            onChange={(includeBleedMarks) => onChange({ includeBleedMarks })}
-          />
+          {/* Yang digunting mengikuti bentuknya sendiri selalu punya bleed. */}
+          {!cutsOwnShape(project.templateId) && (
+            <Check
+              label="Warna sampai ke tepi"
+              note={
+                project.paperSize === "A3+"
+                  ? "Bleed 3 mm dan tanda potong. Dipotong jadi A3 pas."
+                  : "Bleed 3 mm dan tanda potong. Zine-nya jadi sedikit lebih kecil setelah dipotong."
+              }
+              checked={project.includeBleedMarks}
+              onChange={(includeBleedMarks) => onChange({ includeBleedMarks })}
+            />
+          )}
           <Check
             label="Garis lipat tercetak"
             note={
-              template.needsCut
-                ? "Garis lipat putus-putus dan garis gunting ikut tercetak tipis."
-                : "Garis lipat putus-putus ikut tercetak tipis."
+              cutsOwnShape(project.templateId)
+                ? "Garis lipat ikut tercetak tipis. Garis guntingnya selalu tercetak."
+                : template.needsCut
+                  ? "Garis lipat putus-putus dan garis gunting ikut tercetak tipis."
+                  : "Garis lipat putus-putus ikut tercetak tipis."
             }
             checked={project.includeFoldLines}
             onChange={(includeFoldLines) => onChange({ includeFoldLines })}
@@ -197,6 +202,14 @@ export function PrintPanel({ project, onChange, onGoToPage }: Props) {
             checked={project.includeOperatorSheet}
             onChange={(includeOperatorSheet) => onChange({ includeOperatorSheet })}
           />
+          {hasTutorial(project.templateId) && (
+            <Check
+              label="Tutorial merakit bergambar"
+              note="Tiga halaman terakhir, untukmu dan pembacamu: tiap langkah dengan gambar halamanmu sendiri."
+              checked={project.includeTutorial ?? true}
+              onChange={(includeTutorial) => onChange({ includeTutorial })}
+            />
+          )}
         </div>
       </div>
 
@@ -224,7 +237,7 @@ export function PrintPanel({ project, onChange, onGoToPage }: Props) {
         <dl className="mt-4 grid grid-cols-2 gap-x-6 gap-y-3 text-sm sm:grid-cols-4">
           {[
             ["Sisi", info.sides],
-            ["Untuk 1 zine", `${info.sheetCount} lembar ${project.paperSize}`],
+            [template.copies ? "Sekali cetak" : "Untuk 1 zine", info.paper],
             ["Ukuran jadi", info.finished],
             ...(info.poster ? [["Dibuka penuh", info.poster]] : []),
           ].map(([label, value]) => (

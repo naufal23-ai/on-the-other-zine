@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef } from "react";
 import { impose, type SheetSide } from "@/lib/imposition";
 import { applyColorPass, context2d } from "@/lib/render/images";
 import { zinePageSource } from "@/lib/render/page";
-import { drawSide } from "@/lib/render/sheet";
+import { drawNotes, drawSide } from "@/lib/render/sheet";
 import { drawScissors } from "@/lib/render/stickers";
 import type { ZineProject } from "@/types/zine";
 
@@ -54,30 +54,34 @@ export function SheetPreview({
         colorMode === "bw-photocopy" ? "bw" : colorMode === "riso-2color" ? "riso" : "full-color"
       );
 
-      const stroke = (x1: number, y1: number, x2: number, y2: number, width: number, dash: number[], color: string) => {
+      const stroke = (x1: number, y1: number, x2: number, y2: number, width: number, dash: number[], color: string, phase = 0) => {
         ctx.strokeStyle = color;
         ctx.lineWidth = width * k;
         ctx.setLineDash(dash.map((d) => d * k));
+        ctx.lineDashOffset = phase * k;
         ctx.beginPath();
         ctx.moveTo(x1 * k, y1 * k);
         ctx.lineTo(x2 * k, y2 * k);
         ctx.stroke();
         ctx.setLineDash([]);
       };
-      if (includeFoldLines && !(side.face === "belakang" && side.cells[0].page === "poster")) {
+      if (!(side.face === "belakang" && side.cells[0].page === "poster")) {
         for (const line of side.lines) {
+          if (!includeFoldLines && !line.plain) continue;
           if (line.kind === "lipat") {
             const dash = line.crease === "gunung" ? [3, 1.2, 0.6, 1.2] : [1.8, 1.8];
             stroke(line.x1, line.y1, line.x2, line.y2, 0.35, dash, "rgba(22,21,19,0.6)");
           } else {
-            stroke(line.x1, line.y1, line.x2, line.y2, 0.7, [4, 2], "#161513");
+            if (line.plain) stroke(line.x1, line.y1, line.x2, line.y2, 1.1, [], "#ffffff");
+            stroke(line.x1, line.y1, line.x2, line.y2, 0.7, [4, 2], "#161513", line.run);
             // Garis gunting dari tepi kertas (kincir, tulip) memotong sisa kertas, tanpa ikon.
-            if (line.y1 === line.y2 && line.x1 > 0) {
+            if (line.y1 === line.y2 && line.x1 > 0 && !line.plain) {
               drawScissors(ctx, (line.x1 - 9) * k, (line.y1 - 4) * k, 8 * k, "#161513");
             }
           }
         }
       }
+      drawNotes(ctx, side, k);
       if (g.hasMarks) {
         const [from, to] = [g.bleed, g.bleed + 5];
         const [l, r] = side.trimEdges ?? [g.trimX, g.trimX + g.trimW];

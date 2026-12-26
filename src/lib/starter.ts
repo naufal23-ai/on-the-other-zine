@@ -350,14 +350,65 @@ function tulipDraft(): Draft {
   };
 }
 
-/** Warna map dan kelima tab, mengikuti palet map referensi. */
+/** Warna map, mengikuti palet map referensi. */
 const MUSTARD = "#dfd14f";
+const MAP_RED = "#df2b1f";
+
+/**
+ * Warna tiap seksi sama dengan warna latar gambar sampulnya, jadi gambar
+ * menyatu dengan halaman dan tabnya tampak satu lembar dengan sampul.
+ */
 const FOLDER_SECTIONS_DRAFT = [
-  { tag: "IDX", name: "Indeks A–Z", color: "#df2b1f", ink: PAPER, art: "/art/tipografi.svg" },
-  { tag: "BDG", name: "Bandung", color: "#ef6a56", ink: INK, art: "/art/angkot.svg" },
-  { tag: "YK", name: "Yogyakarta", color: "#2462e0", ink: PAPER, art: "/art/becak.svg" },
-  { tag: "MKS", name: "Makassar", color: "#f2dc24", ink: INK, art: "/art/layangan.svg" },
-  { tag: "MDN", name: "Medan", color: "#3ac44c", ink: INK, art: "/art/kopi.svg" },
+  {
+    tag: "IDX",
+    name: "Indeks",
+    color: MAP_RED,
+    ink: PAPER,
+    cover: null,
+    art: "/art/tipografi.svg",
+    intro: "Satu huruf, satu kata yang sering terdengar di lapak zine.",
+    list: ["A  arsip", "B  bleed", "C  cetak", "D  dobel", "E  edisi", "F  fotokopi", "G  gunting"],
+  },
+  {
+    tag: "BDG",
+    name: "Bandung",
+    color: "#f08c2e",
+    ink: INK,
+    cover: "/art/pintu.svg",
+    art: "/art/angkot.svg",
+    intro: "Dari gang ke gang, dicatat di bangku belakang angkot.",
+    list: ["01  Pintu yang selalu terbuka", "02  Rute angkot terakhir", "03  Fotokopian 24 jam"],
+  },
+  {
+    tag: "YOG",
+    name: "Yogyakarta",
+    color: "#1d8a86",
+    ink: PAPER,
+    cover: "/art/becak.svg",
+    art: "/art/panggung.svg",
+    intro: "Kota yang paling enak dibaca sambil duduk di becak.",
+    list: ["01  Peta tanpa jalan besar", "02  Panggung di garasi", "03  Surat untuk tukang becak"],
+  },
+  {
+    tag: "MKS",
+    name: "Makassar",
+    color: "#b9a5e3",
+    ink: INK,
+    cover: "/art/layangan.svg",
+    art: "/art/kalimas.svg",
+    intro: "Angin sore, layangan putus, dan kapal yang belum pulang.",
+    list: ["01  Musim layangan", "02  Dermaga jam lima", "03  Resep dari dapur kapal"],
+  },
+  {
+    tag: "MDN",
+    name: "Medan",
+    color: "#1d4fb8",
+    ink: PAPER,
+    cover: "/art/kopi.svg",
+    art: "/art/klakson.svg",
+    intro: "Semua cerita di sini dimulai dari warung kopi.",
+    list: ["01  Kopi pertama", "02  Kamus klakson", "03  Meja nomor tujuh"],
+  },
 ];
 
 /**
@@ -369,11 +420,13 @@ function tabLabel(section: number, label: string, color: string, side: "kanan" |
   const [a, b] = tabSpan(section);
   const strip = 100 - 100 / (1 + TAB_DEPTH);
   const ratio = 1.44;
-  const width = (b - a) * 0.72 * ratio * 100;
-  const height = strip / ratio;
+  const size = 10.5;
+  const width = (b - a) * 0.8 * ratio * 100;
+  // Tinggi satu baris Grotesk (jarak baris 1,34), supaya hurufnya pas di tengah tab.
+  const height = ((size * 1.34) / 300 / ratio) * 100;
   const cx = side === "kanan" ? 100 - strip / 2 : strip / 2;
   const cy = ((a + b) / 2) * 100;
-  return text(label, [cx - width / 2, cy - height / 2, width], "grotesk", 8, color, {
+  return text(label, [cx - width / 2, cy - height / 2, width], "grotesk", size, color, {
     rotation: side === "kanan" ? 90 : -90,
     height,
     align: "center",
@@ -383,40 +436,42 @@ function tabLabel(section: number, label: string, color: string, side: "kanan" |
 
 /**
  * Folder tab: map kuning berpunggung datar berisi lima booklet empat halaman.
- * Nomor (0)–(4) di kolom kanan sampul sejajar dengan lima tab penuh di tepi
- * luar, dan menjauhi coakan miring di tengah tepi depan.
+ * Nomor (0)–(4) di sampul dan di daftar isi sejajar dengan kelima tab.
+ *
+ * Gambar di /art berukuran 300 × 424. Kotaknya dihitung supaya tidak gepeng:
+ * tinggi = 0,985 × lebar di halaman bertab, 0,925 × lebar di halaman isi.
  */
 function folderDraft(): Draft {
-  const booklets = FOLDER_SECTIONS_DRAFT.flatMap((s, i) => {
+  const sections = FOLDER_SECTIONS_DRAFT;
+  const booklets = sections.flatMap((s, i) => {
     const tag = `(${i}) ${s.tag}`;
+    const next = sections[i + 1];
     return [
       sheet(s.color, [
-        text(`(${i})`, [8, 6, 70], "potong", 80, s.ink),
-        text(s.name.toUpperCase(), [8, 36, 78], "potong", 30, s.ink),
-        text("Kumpulan Zine Kota, edisi 01", [8, 86, 78], "mesintik", 9, s.ink),
+        s.cover
+          ? image(s.cover, `Ilustrasi ${s.name}`, [-1.5, 7.5, 95.4, 94])
+          : text("A–Z", [5, 43, 86], "potong", 172, s.ink),
+        text(`(${i})`, [5, 3, 50], "potong", 74, s.ink),
+        text("Kumpulan Zine Kota\nEdt.01", [52, 4, 38], "grotesk", 9, s.ink, { align: "right", weight: "bold" }),
+        text(s.name.toUpperCase(), [5, 20.5, 86], "potong", 58, s.ink),
         tabLabel(i, tag, s.ink, "kanan"),
       ]),
       sheet(s.color, [
-        text(
-          i === 0
-            ? "Indeks huruf A sampai Z: satu huruf, satu kata yang sering kami dengar di lapak zine."
-            : `Seksi ini berisi kreator dari ${s.name}. Satu kreator, satu bentang: profil di kiri, karya di kanan.`,
-          [14, 10, 76],
-          "buku",
-          15,
-          s.ink
-        ),
+        text(s.intro, [11, 5, 80], "buku", 25, s.ink),
+        text(i === 0 ? "KAMUS KECIL" : "ISI BOOKLET INI", [11, 54, 80], "grotesk", 11, s.ink, { weight: "bold" }),
+        text(s.list.join("\n"), [11, 59, 82], "mesintik", 12.5, s.ink),
         tabLabel(i, tag, s.ink, "kiri"),
       ]),
       sheet(PAPER, [
-        text("NAMA KREATOR", [8, 7, 84], "grotesk", 30, INK, { weight: "bold" }),
-        text("@handle", [8, 20, 30], "mesintik", 12, PAPER, { bgColor: INK, align: "center" }),
-        text("Ilustrator dan pembuat zine. Ganti dengan bio singkat: kota, alat favorit, dan zine pertama yang dibuat.", [8, 30, 80], "buku", 16, INK),
-        image(s.art, s.name, [8, 52, 84, 40]),
+        text("NAMA KREATOR", [7, 5, 86], "potong", 43, INK),
+        text("Tulis dua atau tiga kalimat tentang pembuatnya: tinggal di mana, bikin zine sejak kapan, dan kenapa.", [7, 17, 84], "buku", 15, INK),
+        text(`KOTA\n${i === 0 ? "Mana saja" : s.name}\n\nALAT\nSpidol, cutter, lem\n\nAKUN\n@handle`, [7, 41, 27], "mesintik", 8.5, INK),
+        image(s.art, `Contoh karya dari ${s.name}`, [36, 41.5, 57, 52.7]),
       ]),
       sheet(PAPER, [
-        text(`(${i}) SELESAI`, [8, 80, 60], "grotesk", 14, INK, { weight: "bold" }),
-        text("CC-ZINE / EDT.01", [8, 88, 60], "mesintik", 10, INK),
+        text(next ? "BERIKUTNYA" : "SUDAH SEMUA", [7, 5, 86], "grotesk", 11, INK, { weight: "bold" }),
+        text(next ? next.name.toUpperCase() : "TUTUP MAPNYA", [7, 9, 86], "potong", 50, next ? next.color : s.color),
+        text(next ? `(${i + 1})` : "FIN", [7, 55, 86], "potong", 150, next ? next.color : s.color),
       ]),
     ];
   });
@@ -425,36 +480,88 @@ function folderDraft(): Draft {
     subtitle: "Map berisi lima booklet bertab",
     pages: [
       sheet(MUSTARD, [
-        text("KUMPULAN\nZINE KOTA", [6, 5, 58], "potong", 42, INK),
-        text("5 KOTA · 1 MAP", [6, 54, 46], "grotesk", 11, INK, {
-          bgColor: "#df2b1f",
-          weight: "bold",
-        }),
-        text("EDT.01", [6, 82, 46], "potong", 28, INK),
-        ...FOLDER_SECTIONS_DRAFT.map((_, i) =>
-          text(`(${i})`, [68, 5 + i * 20, 24], "grotesk", 22, INK, {
-            align: "right",
-            weight: "bold",
-          })
+        image("/art/blok-merah.svg", "Blok merah", [-3, 53, 55, 50]),
+        text("ZINE\nKOTA", [5, 3, 62], "potong", 104, INK),
+        text("Lima booklet,\nsatu map.", [6, 56, 42], "grotesk", 15, PAPER, { weight: "bold" }),
+        text("EDT.01", [5.5, 82, 62], "potong", 66, INK),
+        ...sections.map((_, i) =>
+          text(`(${i})`, [68, 5.2 + i * 20, 25], "grotesk", 32, INK, { align: "right" })
         ),
       ]),
       sheet(MUSTARD, [
-        text("ISI MAP", [12, 6, 44], "potong", 30, INK),
-        text("Kumpulan Zine Kota\nEdisi 01", [12, 24, 34], "mesintik", 9, INK),
-        ...FOLDER_SECTIONS_DRAFT.map((s, i) =>
-          text(`(${i})  ${s.name}`, [46, 8 + i * 19, 46], "grotesk", 13, INK, {
-            weight: "bold",
-          })
-        ),
+        text("ISI\nMAP", [7.5, 3.5, 24], "potong", 44, INK),
+        text("Nomornya sama dengan nomor di tab.", [7.5, 25, 22], "buku", 10, INK),
+        ...sections.flatMap((s, i) => [
+          text(s.name, [36, 3.4 + i * 20, 44], "grotesk", 17, INK, { weight: "bold" }),
+          text(
+            i === 0 ? "Kamus kecil A sampai G" : s.list.join("\n"),
+            [36, 9.2 + i * 20, 46],
+            "mesintik",
+            7.6,
+            INK
+          ),
+          text(`(${i})`, [82, 3 + i * 20, 13], "grotesk", 20, INK, { align: "right" }),
+        ]),
       ]),
       ...booklets,
       sheet(PAPER, [
-        text("KREDIT", [8, 7, 76], "potong", 30, INK),
-        text("Desain dan susun: tulis namamu.\nCetak: tulis percetakannya.\nKertas: tulis jenis kertasnya.", [8, 24, 76], "mesintik", 13, INK),
+        text("KREDIT", [7, 5, 86], "potong", 74, INK),
+        text("Desain dan susun\nTulis namamu\n\nCetak\nTulis percetakannya\n\nKertas\nTulis jenis kertasnya", [7, 26, 86], "mesintik", 15, INK),
       ]),
       sheet(MUSTARD, [
-        text("Kumpulan Zine Kota adalah map berisi lima booklet. Cetak ulang, sebarkan, tukar.", [14, 70, 72], "buku", 13, INK),
+        image("/art/blok-merah.svg", "Blok merah", [48, 53, 55, 50]),
+        text("CETAK\nULANG.\nSEBARKAN.\nTUKAR.", [7, 3, 86], "potong", 58, INK),
+        text("Kumpulan Zine Kota\nEdisi 01", [53, 56, 41], "grotesk", 11, PAPER, { weight: "bold" }),
       ]),
+    ],
+  };
+}
+
+/** Tanpa Ujung: halaman kedua "hilang", dan memang tidak ada di depan maupun belakang. */
+function flexagonDraft(): Draft {
+  const whole: [number, number, number, number] = [0, 0, 100, 100];
+  return {
+    title: "Halaman Dua Hilang",
+    subtitle: "Zine yang tidak punya halaman terakhir",
+    pages: [
+      sheet(YELLOW, [
+        image("/art/ujung-1.svg", "Pola segi enam kuning dan merah muda", whole),
+        text("HALAMAN\nDUA\nHILANG", [24, 28, 52], "potong", 33, INK, { align: "center" }),
+        text("cari sampai ketemu", [28, 68, 44], "spidol", 11, RED, { align: "center" }),
+      ]),
+      sheet(PINK, [
+        image("/art/ujung-2.svg", "Mata besar yang menatap", whole),
+        text("KETEMU", [26, 6, 48], "potong", 32, PAPER, { align: "center" }),
+        text("ternyata dilipat di dalam", [27, 86, 46], "spidol", 10, PAPER, { align: "center" }),
+      ]),
+      sheet(BLUE, [
+        image("/art/ujung-3.svg", "Tiga panah saling mengejar", whole),
+        text("TEKUK\nLAGI", [32, 37, 36], "potong", 27, PAPER, { align: "center" }),
+      ]),
+    ],
+  };
+}
+
+/** Terowongan: kampung sore hari, dari gerobak sampai matahari. */
+function tunnelDraft(): Draft {
+  const scene = (n: number, alt: string) =>
+    image(`/art/terowongan-${n}.svg`, alt, [0, 0, 100, 100]);
+  return {
+    title: "Intip Kampung",
+    subtitle: "Diorama kertas enam lapis",
+    pages: [
+      sheet(INK, [
+        scene(1, "Bingkai panggung dengan deretan lampu"),
+        text("INTIP KAMPUNG", [10, 82, 80], "potong", 15, YELLOW, { align: "center" }),
+      ]),
+      sheet(GREEN, [
+        scene(2, "Gerobak bakso, untaian bendera, dan semak"),
+        text("BAKSO", [10, 74.5, 19], "grotesk", 8, PAPER, { align: "center", weight: "bold" }),
+      ]),
+      sheet(RED, [scene(3, "Atap-atap rumah")]),
+      sheet(BLUE, [scene(4, "Menara dan gedung")]),
+      sheet(PINK, [scene(5, "Dua puncak gunung")]),
+      sheet(YELLOW, [scene(6, "Matahari sore, awan, dan layangan")]),
     ],
   };
 }
@@ -483,6 +590,8 @@ const DRAFTS: Record<ZineTemplateId, () => Draft> = {
   "square-twist": twistDraft,
   "tulip-fold": tulipDraft,
   "folder-tabs": folderDraft,
+  flexagon: flexagonDraft,
+  "tunnel-book": tunnelDraft,
 };
 
 export function blankPage(index: number, template: ZineTemplateId, total: number): ZinePage {

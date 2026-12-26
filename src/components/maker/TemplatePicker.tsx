@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
 import { PageCanvas } from "@/components/PageCanvas";
 import { SheetPreview } from "@/components/SheetPreview";
+import { pageSizeMm } from "@/lib/imposition";
 import { formatDate } from "@/lib/format";
 import { zinePageSource } from "@/lib/render/page";
 import { createProject } from "@/lib/starter";
@@ -47,7 +48,7 @@ function TemplateRow({ template }: { template: TemplateSpec }) {
         <dl className="mt-5 grid max-w-[34rem] grid-cols-[auto_1fr] gap-x-5 gap-y-1 text-[0.9375rem]">
           <dt className="text-white/80">Cetak</dt>
           <dd className="font-semibold">
-            {info.sheetCount} lembar {template.defaultSize}, {info.sides.toLowerCase()}
+            {info.paper}, {info.sides.toLowerCase()}
           </dd>
           <dt className="text-white/80">Jadinya</dt>
           <dd className="font-semibold">
@@ -56,15 +57,7 @@ function TemplateRow({ template }: { template: TemplateSpec }) {
               `, dibuka jadi ${(template.poster?.label ?? "poster").toLowerCase()} ${info.poster}`}
           </dd>
           <dt className="text-white/80">Alat</dt>
-          <dd className="font-semibold">
-            {template.id === "folder-tabs"
-              ? "Gunting, staples, lem"
-              : template.needsCut
-                ? "Gunting"
-                : template.id === "saddle-stitch"
-                  ? "Staples"
-                  : "Tangan saja"}
-          </dd>
+          <dd className="font-semibold">{template.tools}</dd>
         </dl>
         <div className="mt-6 flex flex-wrap gap-3">
           <button type="button" disabled={!ready} onClick={() => start("contoh")} className="tombol tombol-utama">
@@ -89,12 +82,14 @@ function DraftCard({ draft }: { draft: ZineProject }) {
   const [asking, setAsking] = useState(false);
   const cover = draft.pages[0];
   const source = useMemo(() => zinePageSource(cover), [cover]);
+  const size = pageSizeMm(draft.templateId, draft.paperSize, draft.includeBleedMarks);
+  const aspect = size.w / size.h;
   return (
-    <li className="w-36 shrink-0">
+    <li className={`shrink-0 ${aspect > 1 ? "w-52" : "w-36"}`}>
       <Link href={`/maker/${draft.id}`} className="block">
         <span className="buku">
           <span className="sampul block">
-            <PageCanvas source={source} aspect={1 / Math.SQRT2} label={`Sampul ${draft.title}`} background={cover.backgroundColor} />
+            <PageCanvas source={source} aspect={aspect} label={`Sampul ${draft.title}`} background={cover.backgroundColor} />
           </span>
         </span>
         <span className="mt-3 block leading-tight font-semibold">{draft.title || "Tanpa judul"}</span>

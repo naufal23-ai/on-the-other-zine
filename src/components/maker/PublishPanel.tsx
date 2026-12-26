@@ -51,7 +51,7 @@ export function PublishPanel({ project, onDone }: { project: ZineProject; onDone
           title: project.title,
           tagline: project.subtitle,
           templateId: project.templateId,
-          paperSpec: `${ZINE_TEMPLATES[project.templateId].name}, ${info.sheetCount} lembar ${project.paperSize}, ${project.paperStock}`,
+          paperSpec: `${ZINE_TEMPLATES[project.templateId].name}, ${info.paper}, ${project.paperStock}`,
         }}
         onPublished={onDone}
       />

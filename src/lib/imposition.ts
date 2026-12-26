@@ -16,11 +16,16 @@ import {
   sectionPageCount,
   tabOutline,
 } from "./folder.ts";
+import { FLEX_BLEED_MM, FLEX_PIECES, STRIP_OUTLINE, TRI_H, flexLayout } from "./flexagon.ts";
+import { TUNNEL_BLEED_MM, TUNNEL_LAYERS, tunnelHole, tunnelLayout } from "./tunnel.ts";
 import { TULIP_CREASES, TULIP_PIECES } from "./tulip.ts";
 import { TWIST_CREASES, TWIST_PIECES, type Pt } from "./twist.ts";
 
-/** Searah jarum jam. 45 dan 315 hanya untuk sel yang dipotong (Lipat Tulip). */
-export type Rotation = 0 | 45 | 90 | 180 | 270 | 315;
+/**
+ * Searah jarum jam. Yang bukan kelipatan 90 hanya untuk sel yang dipotong
+ * (Lipat Tulip 45°, Zine Tanpa Ujung 60°).
+ */
+export type Rotation = 0 | 45 | 60 | 90 | 120 | 180 | 240 | 270 | 300 | 315;
 
 export interface Edges {
   top: number;
@@ -55,6 +60,8 @@ export interface PlacedPage {
    * diletakkan utuh di kotaknya, lalu dipotong ke bentuk ini.
    */
   clip?: Pt[];
+  /** Bleed tiap rusuk `clip` (mm), bila garis guntingnya di dalam lembar. */
+  clipBleed?: number[];
   /** Hanya warna latar halamannya, untuk sisa kertas yang tidak terpakai. */
   backgroundOnly?: boolean;
 }
@@ -67,6 +74,20 @@ export interface SheetLine {
   y1: number;
   x2: number;
   y2: number;
+  /** Garis gunting tanpa ikon, supaya bentuk yang rumit tidak penuh gunting. */
+  plain?: boolean;
+  /** Panjang garis gunting yang sudah dilalui, supaya putus-putusnya menyambung di lengkungan. */
+  run?: number;
+}
+
+/** Tulisan kecil di bagian yang nanti dilem, jadi tidak pernah terlihat. */
+export interface SheetNote {
+  text: string;
+  x: number;
+  y: number;
+  /** Tinggi huruf, mm. */
+  size: number;
+  rotation?: number;
 }
 
 export interface SheetSide {
@@ -78,6 +99,7 @@ export interface SheetSide {
   group?: string;
   /** Tepi potong kiri dan kanan bila lebih sempit dari area potong lembar. */
   trimEdges?: [number, number];
+  notes?: SheetNote[];
 }
 
 export interface Imposition {
@@ -157,9 +179,24 @@ function stripGeometry(g: SheetGeometry): SheetGeometry {
   return { ...g, trimY: g.trimY + (g.trimH - height) / 2, trimH: height };
 }
 
+/**
+ * Zine Tanpa Ujung dan Zine Terowongan digunting mengikuti bentuknya sendiri,
+ * dengan jarak tetap ke tepi kertas. Tanda potong sudut tidak berguna di sini,
+ * jadi ukuran dan hasilnya sama dengan atau tanpa tanda.
+ */
+function flexGeometry(g: SheetGeometry): SheetGeometry {
+  const { x, y, w, h } = flexLayout(g.paperW, g.paperH);
+  return { ...g, trimX: x, trimY: y, trimW: w, trimH: h, bleed: FLEX_BLEED_MM, hasMarks: false };
+}
+
+function tunnelGeometry(g: SheetGeometry): SheetGeometry {
+  const { x, y, w2, h2 } = tunnelLayout(g.paperW, g.paperH);
+  return { ...g, trimX: x, trimY: y, trimW: w2, trimH: h2, bleed: TUNNEL_BLEED_MM, hasMarks: false };
+}
+
 /** Kolom dan baris halaman per sisi lembar. */
 const GRID: Record<
-  Exclude<ZineTemplateId, "square-twist" | "tulip-fold" | "folder-tabs">,
+  Exclude<ZineTemplateId, "square-twist" | "tulip-fold" | "folder-tabs" | "flexagon" | "tunnel-book">,
   { cols: number; rows: number }
 > = {
   "mini-8": { cols: 4, rows: 2 },
@@ -183,6 +220,14 @@ export function pageSizeMm(
   if (template === "folder-tabs") {
     const layout = folderLayout(g.trimW, g.trimH);
     return { w: layout.page, h: layout.height };
+  }
+  if (template === "flexagon") {
+    const { unit } = flexLayout(g.paperW, g.paperH);
+    return { w: 2 * unit, h: 2 * TRI_H * unit };
+  }
+  if (template === "tunnel-book") {
+    const { w, h } = tunnelLayout(g.paperW, g.paperH);
+    return { w, h };
   }
   const { cols, rows } = GRID[template];
   return { w: g.trimW / cols, h: g.trimH / rows };
@@ -227,7 +272,7 @@ export function pageSizeAt(
  * diberi bleed, tepi di dalam lembar ditumpuk tipis supaya tidak ada garis
  * putih di sambungan.
  */
-export function clipPolygon(poly: Pt[], g: SheetGeometry, seam = 0.25): Pt[] {
+export function clipPolygon(poly: Pt[], g: SheetGeometry, seam = 0.25, bleeds?: number[]): Pt[] {
   const eps = 1e-6;
   const [l, t, r, b] = [g.trimX, g.trimY, g.trimX + g.trimW, g.trimY + g.trimH];
   const onEdge = (p: Pt, q: Pt) =>
@@ -246,7 +291,7 @@ export function clipPolygon(poly: Pt[], g: SheetGeometry, seam = 0.25): Pt[] {
     const q = poly[(i + 1) % n];
     const [dx, dy] = [q[0] - p[0], q[1] - p[1]];
     const len = Math.hypot(dx, dy) || 1;
-    const push = onEdge(p, q) ? g.bleed : seam;
+    const push = Math.max(bleeds?.[i] ?? 0, onEdge(p, q) ? g.bleed : seam);
     const [nx, ny] = [(sign * dy) / len, (-sign * dx) / len];
     return { p: [p[0] + nx * push, p[1] + ny * push] as Pt, d: [dx, dy] as Pt };
   });
@@ -573,8 +618,18 @@ function imposeFolder(g: SheetGeometry, total: number): SheetSide[] {
     ...(backgroundOnly ? { backgroundOnly } : {}),
   });
   const fold = (x: number): SheetLine => ({ kind: "lipat", x1: x, y1: t, x2: x, y2: b });
-  const cut = (pts: Pt[]): SheetLine[] =>
-    pts.slice(1).map((p, i) => ({ kind: "gunting", x1: pts[i][0], y1: pts[i][1], x2: p[0], y2: p[1] }));
+  const cut = (pts: Pt[]): SheetLine[] => {
+    let run = 0;
+    return pts.slice(1).flatMap((p, i): SheetLine[] => {
+      const [x1, y1] = pts[i];
+      const [x2, y2] = p;
+      // Ruas yang menempel di tepi atas atau bawah kertas sudah terpotong.
+      if (y1 === y2 && (y1 === t || y1 === b)) return [];
+      const line: SheetLine = { kind: "gunting", x1, y1, x2, y2, run };
+      run += Math.hypot(x2 - x1, y2 - y1);
+      return [line];
+    });
+  };
 
   // Folder: terpusat di tengah lembar, selebar dua badan booklet + punggung.
   // Sisa kertas di kiri-kanan memberi bleed tepi depan dan dipotong di garis gunting.
@@ -663,6 +718,114 @@ function imposeFolder(g: SheetGeometry, total: number): SheetSide[] {
   return sides;
 }
 
+const NO_EDGES: Edges = { top: 0, right: 0, bottom: 0, left: 0 };
+
+/** Bentuk tertutup jadi garis gunting yang putus-putusnya menyambung. */
+function cutLoop(points: Pt[], offset = 0): SheetLine[] {
+  let run = offset;
+  return points.map(([x1, y1], i) => {
+    const [x2, y2] = points[(i + 1) % points.length];
+    const line: SheetLine = { kind: "gunting", x1, y1, x2, y2, run, plain: true };
+    run += Math.hypot(x2 - x1, y2 - y1);
+    return line;
+  });
+}
+
+/**
+ * Zine Tanpa Ujung: dua pita kembar per lembar, dicetak satu sisi. Tiap pita
+ * dua baris segitiga; baris bawah jadi baliknya setelah dilipat memanjang.
+ */
+function imposeFlexagon(g: SheetGeometry): SheetSide[] {
+  const { unit, x, strips } = flexLayout(g.paperW, g.paperH);
+  const cells: PlacedPage[] = [];
+  const lines: SheetLine[] = [];
+  const notes: SheetNote[] = [];
+  for (const top of strips) {
+    const at = ([px, py]: Pt): Pt => [x + px * unit, top + py * unit];
+    for (const piece of FLEX_PIECES) {
+      const [cx, cy] = at(piece.center);
+      const [w, h] = [2 * unit, 2 * TRI_H * unit];
+      cells.push({
+        page: piece.page,
+        x: cx - w / 2,
+        y: cy - h / 2,
+        w,
+        h,
+        rotation: piece.rotation as Rotation,
+        bleed: NO_EDGES,
+        clip: piece.clip.map(at),
+        clipBleed: piece.cutEdges.map((cut) => (cut ? FLEX_BLEED_MM : 0)),
+      });
+    }
+    const fold = (a: Pt, b: Pt, crease?: SheetLine["crease"]): SheetLine => {
+      const [[x1, y1], [x2, y2]] = [at(a), at(b)];
+      return { kind: "lipat", crease, x1, y1, x2, y2 };
+    };
+    lines.push(fold([0, TRI_H], [5, TRI_H], "gunung"));
+    // Engsel sesudah daun ke-i, di kedua baris sekaligus.
+    for (let i = 1; i < 10; i++) {
+      const [odd, even] = i % 2 === 1 ? [i, i + 1] : [i + 1, i];
+      for (const y of [0, 2 * TRI_H]) lines.push(fold([even / 2, TRI_H], [odd / 2, y]));
+    }
+    lines.push(...cutLoop(STRIP_OUTLINE.map(at)));
+    // Dua segitiga yang saling dilem: daun pertama dan terakhir di baris depan.
+    for (const px of [0.5, 5]) {
+      const [nx, ny] = at([px, TRI_H * (px === 0.5 ? 0.66 : 0.36)]);
+      notes.push({ text: "LEM", x: nx, y: ny, size: unit * 0.1 });
+    }
+  }
+  return [{ sheet: 1, face: "depan", cells, lines, notes }];
+}
+
+/** Zine Terowongan: tiga lembar satu sisi, dua lapis per lembar. */
+function imposeTunnel(g: SheetGeometry): SheetSide[] {
+  const { h, w, wall, tab, x, rows, pageX } = tunnelLayout(g.paperW, g.paperH);
+  const b = TUNNEL_BLEED_MM;
+  const all = { top: b, right: b, bottom: b, left: b };
+  return Array.from({ length: TUNNEL_LAYERS / 2 }, (_, s): SheetSide => {
+    const cells: PlacedPage[] = [];
+    const lines: SheetLine[] = [];
+    const notes: SheetNote[] = [];
+    rows.forEach((y, r) => {
+      const index = s * 2 + r;
+      const winged = index > 0;
+      const [left, width] = winged ? [x, g.trimW] : [pageX, w];
+      const box = { page: index + 1, y, h, rotation: 0 as const };
+      if (winged) cells.push({ ...box, x: left, w: width, bleed: all, backgroundOnly: true });
+      cells.push({ ...box, x: pageX, w, bleed: winged ? { ...all, left: 0, right: 0 } : all });
+
+      if (winged) {
+        for (const [edge, out] of [[pageX, -1], [pageX + w, 1]]) {
+          for (const [step, crease] of [[0, "lembah"], [wall / 2, "gunung"], [wall, "lembah"]] as const) {
+            const at = edge + out * step;
+            lines.push({ kind: "lipat", crease, x1: at, y1: y, x2: at, y2: y + h });
+          }
+          notes.push({
+            text: "LEM DI BALIKNYA",
+            x: edge + out * (wall + tab / 2),
+            y: y + h / 2,
+            size: tab * 0.32,
+            rotation: out < 0 ? 270 : 90,
+          });
+        }
+      }
+      lines.push(
+        ...cutLoop([
+          [left, y],
+          [left + width, y],
+          [left + width, y + h],
+          [left, y + h],
+        ])
+      );
+      const hole = tunnelHole(index);
+      if (hole) {
+        lines.push(...cutLoop(hole.map(([px, py]): Pt => [pageX + (px / 100) * w, y + (py / 100) * h])));
+      }
+    });
+    return { sheet: s + 1, face: "depan", cells, lines, notes };
+  });
+}
+
 export function impose(
   template: ZineTemplateId,
   paper: PaperSizeId,
@@ -675,7 +838,11 @@ export function impose(
       ? squareGeometry(sheet)
       : template === "tulip-fold"
         ? stripGeometry(sheet)
-        : sheet;
+        : template === "flexagon"
+          ? flexGeometry(sheet)
+          : template === "tunnel-book"
+            ? tunnelGeometry(sheet)
+            : sheet;
   const sides =
     template === "mini-8"
       ? imposeMini8(geometry)
@@ -687,7 +854,11 @@ export function impose(
             ? imposeTulip(geometry)
             : template === "folder-tabs"
               ? imposeFolder(geometry, pageCount)
-              : imposeBooklet(geometry, pageCount);
+              : template === "flexagon"
+                ? imposeFlexagon(geometry)
+                : template === "tunnel-book"
+                  ? imposeTunnel(geometry)
+                  : imposeBooklet(geometry, pageCount);
   const size = pageSizeMm(template, paper, withMarks);
   return {
     template,

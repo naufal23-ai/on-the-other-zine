@@ -11,10 +11,12 @@ interface Props {
   label: string;
   background?: string;
   className?: string;
+  /** Bentuk halaman (`clip-path`) bila bukan persegi panjang. */
+  clip?: string;
 }
 
 /** Halaman digambar dengan mesin yang sama dengan PDF cetak. */
-export function PageCanvas({ source, aspect, label, background, className = "" }: Props) {
+export function PageCanvas({ source, aspect, label, background, className = "", clip }: Props) {
   const ref = useRef<HTMLCanvasElement>(null);
   const [size, setSize] = useState(0);
 
@@ -65,7 +67,7 @@ export function PageCanvas({ source, aspect, label, background, className = "" }
       role="img"
       aria-label={label}
       className={`block w-full ${className}`}
-      style={{ aspectRatio: aspect, background }}
+      style={{ aspectRatio: aspect, background, clipPath: clip }}
     />
   );
 }

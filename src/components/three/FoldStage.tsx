@@ -9,21 +9,25 @@ import {
   DoubleSide,
   FrontSide,
   type Group,
+  ShapeUtils,
   type Texture,
+  Vector2,
 } from "three";
 import {
   createFoldModel,
   foldPose,
   type FoldModel,
+  type FoldPanel,
   type PanelFace,
   type TextureKey,
   type Vec3,
-  usesSheetTextures,
+  TILT,
+  sheetTextures,
 } from "@/lib/fold";
-import { TAB_DEPTH, folderCutaways, isFolderTotal, isWidePage } from "@/lib/folder";
+import { TAB_DEPTH, isFolderTotal, isWidePage } from "@/lib/folder";
 import type { PageSource } from "@/lib/render/page";
 import type { ZineTemplateId } from "@/types/zine";
-import { pageTexture, posterTexture, sheetSideTexture } from "./textures";
+import { pageTexture, posterTexture, sheetSideTexture, solidTexture } from "./textures";
 
 export type TextureMap = Map<TextureKey, Texture>;
 
@@ -32,29 +36,71 @@ interface PanelGeometry {
   back: BufferGeometry;
   position: BufferAttribute;
   normal: BufferAttribute;
+  /** Titik-titik panel (garis luar lalu lubang), pecahan dari sudut kiri-atas. */
+  outline: Array<[number, number]>;
 }
 
-function createPanel(front: PanelFace, back: PanelFace): PanelGeometry {
-  const position = new BufferAttribute(new Float32Array(12), 3);
-  const normal = new BufferAttribute(new Float32Array(12), 3);
+const RECTANGLE: PanelGeometry["outline"] = [
+  [0, 0],
+  [1, 0],
+  [1, 1],
+  [0, 1],
+];
+
+/** Titik di dalam panel dari keempat sudutnya, dibaca searah jarum jam dari kiri atas. */
+const within = ([a, b, c, d]: ArrayLike<number>[], [s, r]: [number, number], axis: number) =>
+  (1 - r) * ((1 - s) * a[axis] + s * b[axis]) + r * ((1 - s) * d[axis] + s * c[axis]);
+
+/** Panel bergaris luar bebas dipotong jadi segitiga, semuanya menghadap depan. */
+function triangles(outline: PanelGeometry["outline"], hole: PanelGeometry["outline"]): number[] {
+  if (outline === RECTANGLE && !hole.length) return [0, 3, 2, 0, 2, 1];
+  const points = [...outline, ...hole].map(([x, y]) => new Vector2(x, -y));
+  const rim = points.slice(0, outline.length);
+  const holes = hole.length ? [points.slice(outline.length)] : [];
+  return ShapeUtils.triangulateShape(rim, holes).flatMap(([a, b, c]) => {
+    const [p, q, r] = [points[a], points[b], points[c]];
+    const turn = (q.x - p.x) * (r.y - p.y) - (q.y - p.y) * (r.x - p.x);
+    return turn > 0 ? [a, b, c] : [a, c, b];
+  });
+}
+
+function createPanel({ front, back, outline: rim = RECTANGLE, hole = [] }: FoldPanel): PanelGeometry {
+  const outline = [...rim, ...hole];
+  const position = new BufferAttribute(new Float32Array(outline.length * 3), 3);
+  const normal = new BufferAttribute(new Float32Array(outline.length * 3), 3);
+  const index = triangles(rim, hole);
   const build = (face: PanelFace) => {
+    const uv = outline.flatMap((at) => [within(face.uv, at, 0), within(face.uv, at, 1)]);
     const g = new BufferGeometry();
     g.setAttribute("position", position);
     g.setAttribute("normal", normal);
-    g.setAttribute("uv", new BufferAttribute(new Float32Array(face.uv.flat()), 2));
-    g.setIndex([0, 3, 2, 0, 2, 1]);
+    g.setAttribute("uv", new BufferAttribute(new Float32Array(uv), 2));
+    g.setIndex(index);
     return g;
   };
-  return { front: build(front), back: build(back), position, normal };
+  return { front: build(front), back: build(back), position, normal, outline };
 }
 
-export const TILT = { x: -0.42, y: 0.3 };
+export { TILT };
 export const CAMERA_Z = 9;
+/**
+ * Folder Tab dilihat hampir tegak lurus dengan lensa panjang, seperti difoto
+ * dari atas meja: tabnya terbaca dan daun yang berdiri tidak menabrak layar.
+ */
+const DESK_VIEW = { tilt: { x: -0.2, y: 0.08 }, z: 24, fov: 12.27, near: 14, far: 40 };
 
 /** Seberapa penuh layar terisi setelah dimiringkan dan kena perspektif. */
-function screenFill(corners: Vec3[][], mid: number[], scale: number, vw: number, vh: number) {
-  const [cx, sx] = [Math.cos(TILT.x), Math.sin(TILT.x)];
-  const [cy, sy] = [Math.cos(TILT.y), Math.sin(TILT.y)];
+function screenFill(
+  corners: Vec3[][],
+  mid: number[],
+  scale: number,
+  vw: number,
+  vh: number,
+  tilt: { x: number; y: number },
+  cameraZ: number
+) {
+  const [cx, sx] = [Math.cos(tilt.x), Math.sin(tilt.x)];
+  const [cy, sy] = [Math.cos(tilt.y), Math.sin(tilt.y)];
   let fill = 0;
   for (const c of corners) {
     for (const p of c) {
@@ -62,9 +108,9 @@ function screenFill(corners: Vec3[][], mid: number[], scale: number, vw: number,
       const x1 = x * cy + z * sy;
       const z1 = -x * sy + z * cy;
       const y1 = y * cx - z1 * sx;
-      const depth = CAMERA_Z - (y * sx + z1 * cx);
+      const depth = cameraZ - (y * sx + z1 * cx);
       if (depth < 1) return Infinity;
-      const near = CAMERA_Z / depth;
+      const near = cameraZ / depth;
       fill = Math.max(fill, (Math.abs(x1) * near) / (vw / 2), (Math.abs(y1) * near) / (vh / 2));
     }
   }
@@ -77,6 +123,8 @@ export function Sheet({
   t,
   spin,
   extent,
+  tilt = TILT,
+  cameraZ = CAMERA_Z,
 }: {
   model: FoldModel;
   textures: TextureMap;
@@ -84,13 +132,15 @@ export function Sheet({
   spin: { x: number; y: number };
   /** Diisi ukuran lembar di layar, untuk yang perlu memindahkannya. */
   extent?: { current: { w: number; h: number } };
+  tilt?: { x: number; y: number };
+  cameraZ?: number;
 }) {
   const group = useRef<Group>(null);
   const staples = useRef<Group>(null);
   const viewport = useThree((s) => s.viewport);
   const invalidate = useThree((s) => s.invalidate);
   const panels = useMemo(
-    () => model.panels.map((p) => createPanel(p.front, p.back)),
+    () => model.panels.map(createPanel),
     [model]
   );
   // Panel yang sedang memudar (kartu sampul Lipat Kincir).
@@ -116,26 +166,38 @@ export function Sheet({
     };
     const corners = pose.corners.map((c) => c.map(turn));
 
-    const min = [Infinity, Infinity, Infinity];
-    const max = [-Infinity, -Infinity, -Infinity];
-    for (const c of corners) {
-      for (const p of c) {
-        for (let i = 0; i < 3; i++) {
-          min[i] = Math.min(min[i], p[i]);
-          max[i] = Math.max(max[i], p[i]);
+    const { frame } = pose;
+    const min = frame ? [...frame.min] : [Infinity, Infinity, Infinity];
+    const max = frame ? [...frame.max] : [-Infinity, -Infinity, -Infinity];
+    if (!frame) {
+      for (const c of corners) {
+        for (const p of c) {
+          for (let i = 0; i < 3; i++) {
+            min[i] = Math.min(min[i], p[i]);
+            max[i] = Math.max(max[i], p[i]);
+          }
         }
       }
     }
+    // Yang harus muat di layar: seluruh panel, atau bingkai tetap beserta daun yang berdiri.
+    const visible: Vec3[][] = frame
+      ? [
+          [min[0], max[0]].flatMap((x) => [min[1], max[1]].map((y): Vec3 => [x, y, max[2]])),
+          [min[1], max[1]].map((y): Vec3 => [0, y, frame.reach]),
+        ]
+      : corners;
+    const fills = (scale: number) =>
+      screenFill(visible, mid, scale, viewport.width, viewport.height, tilt, cameraZ) > 0.95;
     const mid = min.map((v, i) => (v + max[i]) / 2);
     const sheetWidth = model.template === "saddle-stitch" || model.template === "folder-tabs" ? 2 : 4;
     // Zine yang sudah terlipat boleh membesar, tapi tetap terasa lebih kecil.
     const flat = (viewport.width * 0.84) / sheetWidth;
     let [low, scale] = [0, flat * (sheetWidth === 2 ? 1.25 : 2.1)];
-    if (screenFill(corners, mid, scale, viewport.width, viewport.height) > 0.95) {
+    if (fills(scale)) {
       let high = scale;
       for (let i = 0; i < 12; i++) {
         const middle = (low + high) / 2;
-        if (screenFill(corners, mid, middle, viewport.width, viewport.height) > 0.95) high = middle;
+        if (fills(middle)) high = middle;
         else low = middle;
       }
       scale = low;
@@ -144,7 +206,7 @@ export function Sheet({
     if (extent) extent.current = { w: (max[0] - min[0]) * scale, h: (max[1] - min[1]) * scale };
 
     corners.forEach((c, i) => {
-      const { position, normal } = panels[i];
+      const { position, normal, outline } = panels[i];
       const [a, b, , d] = c;
       const u = [d[0] - a[0], d[1] - a[1], d[2] - a[2]];
       const v = [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
@@ -154,8 +216,9 @@ export function Sheet({
         u[0] * v[1] - u[1] * v[0],
       ];
       const len = Math.hypot(n[0], n[1], n[2]) || 1;
-      c.forEach((p, k) => {
-        position.setXYZ(k, (p[0] - mid[0]) * scale, (p[1] - mid[1]) * scale, (p[2] - mid[2]) * scale);
+      outline.forEach((at, k) => {
+        const [x, y, z] = [0, 1, 2].map((axis) => (within(c, at, axis) - mid[axis]) * scale);
+        position.setXYZ(k, x, y, z);
         normal.setXYZ(k, n[0] / len, n[1] / len, n[2] / len);
       });
       position.needsUpdate = true;
@@ -176,12 +239,12 @@ export function Sheet({
       }
     }
     invalidate();
-  }, [model, panels, t, extent, viewport.width, viewport.height, invalidate]);
+  }, [model, panels, t, extent, viewport.width, viewport.height, tilt, cameraZ, invalidate]);
 
   useLayoutEffect(() => {
-    group.current?.rotation.set(TILT.x + spin.x, TILT.y + spin.y, 0);
+    group.current?.rotation.set(tilt.x + spin.x, tilt.y + spin.y, 0);
     invalidate();
-  }, [spin, invalidate]);
+  }, [spin, tilt, invalidate]);
 
   useEffect(() => invalidate(), [textures, invalidate]);
 
@@ -193,8 +256,8 @@ export function Sheet({
         map={map}
         color={map ? "#ffffff" : "#f7f2e6"}
         side={side}
-        // Folder Tab: bagian bening di tekstur adalah kertas yang sudah dipotong.
-        alphaTest={model.template === "folder-tabs" ? 0.5 : 0}
+        // Tanpa ini hanya daun yang membelakangi lampu yang berbayang.
+        shadowSide={model.template === "folder-tabs" || model.template === "tunnel-book" ? DoubleSide : null}
         transparent={alpha < 1}
         opacity={alpha}
       />
@@ -257,38 +320,50 @@ export function useSheetTextures(
   useEffect(() => {
     let alive = true;
     const made: Texture[] = [];
-    const width = pages.length > 12 ? 384 : 512;
-    // Folder Tab: halaman lebar punya aspek sendiri dan bagian terbuang yang bening.
     const folder = template === "folder-tabs" && isFolderTotal(pages.length);
+    const width = folder ? 640 : pages.length > 12 ? 384 : 512;
+    // Folder Tab: hanya halaman yang terlihat di simulator, supaya hurufnya boleh lebih tajam.
+    const shown = folder
+      ? new Set(createFoldModel(template, aspect, pages.length).panels.flatMap((p) => [p.front.page, p.back.page]))
+      : null;
     (async () => {
       const map: TextureMap = new Map();
       await Promise.all([
         ...pages.map(async (source, i) => {
+          if (shown && !shown.has(i + 1)) return;
           const wide = folder && isWidePage(i, pages.length);
-          const texture = await pageTexture(
-            source,
-            wide ? aspect * (1 + TAB_DEPTH) : aspect,
-            width,
-            folder ? folderCutaways(i, pages.length) : []
-          );
+          const texture = await pageTexture(source, wide ? aspect * (1 + TAB_DEPTH) : aspect, width);
           made.push(texture);
           map.set(i + 1, texture);
         }),
         poster &&
-          !usesSheetTextures(template) &&
+          !sheetTextures(template).length &&
           posterTexture(poster, aspect * 2, 1600).then((texture) => {
             made.push(texture);
             map.set("poster", texture);
           }),
-        // Lipat Kincir dan Tulip memakai kedua sisi lembar cetak apa adanya.
-        ...(usesSheetTextures(template)
-          ? (["lembar-depan", "lembar-belakang"] as const).map(async (key, side) => {
-              const texture = await sheetSideTexture(template, side, pages, poster, 1400);
-              made.push(texture);
-              map.set(key, texture);
-            })
-          : []),
+        // Yang halamannya terpotong-potong memakai sisi lembar cetaknya apa adanya.
+        ...sheetTextures(template).map(async (key, side) => {
+          const width = template === "flexagon" ? 2400 : 1400;
+          const texture = await sheetSideTexture(template, side, pages, poster, width);
+          made.push(texture);
+          map.set(key, texture);
+        }),
       ]);
+      if (template === "tunnel-book") {
+        pages.forEach((page, i) => {
+          const texture = solidTexture(page.background ?? "#ffffff");
+          made.push(texture);
+          map.set(`dinding-${i + 1}`, texture);
+        });
+      }
+      if (folder) {
+        for (const [key, page] of [["punggung-luar", 0], ["punggung-dalam", 1]] as const) {
+          const texture = solidTexture(pages[page].background ?? "#ffffff");
+          made.push(texture);
+          map.set(key, texture);
+        }
+      }
       if (!alive) {
         made.forEach((m) => m.dispose());
         return;
@@ -349,6 +424,8 @@ export default function FoldStage({
   );
   const textures = useSheetTextures(template, pages, poster, aspect, onReady);
   const { spin, handlers } = useSpin();
+  const desk = template === "folder-tabs";
+  const camera = desk ? DESK_VIEW : { tilt: TILT, z: CAMERA_Z, fov: 32, near: 0.5, far: 40 };
 
   return (
     <div
@@ -358,11 +435,13 @@ export default function FoldStage({
       {...handlers}
     >
       <Canvas
+        // Kamera hanya dibaca saat kanvas dibuat.
+        key={desk ? "meja" : "lembar"}
         flat
         shadows
         frameloop="demand"
         dpr={[1, 2]}
-        camera={{ position: [0, 0, CAMERA_Z], fov: 32, near: 0.5, far: 40 }}
+        camera={{ position: [0, 0, camera.z], fov: camera.fov, near: camera.near, far: camera.far }}
         gl={{ alpha: true, antialias: true }}
       >
         <ambientLight intensity={1.95} />
@@ -379,8 +458,8 @@ export default function FoldStage({
           shadow-camera-far={24}
           shadow-bias={-0.002}
         />
-        <Sheet model={model} textures={textures} t={t} spin={spin} />
-        <mesh position={[0, 0, -1.7]} receiveShadow>
+        <Sheet model={model} textures={textures} t={t} spin={spin} tilt={camera.tilt} cameraZ={camera.z} />
+        <mesh position={[0, 0, desk ? -0.85 : template === "tunnel-book" ? -4.6 : -1.7]} receiveShadow>
           <planeGeometry args={[40, 40]} />
           <shadowMaterial opacity={0.3} />
         </mesh>

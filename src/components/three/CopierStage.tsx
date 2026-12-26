@@ -259,8 +259,8 @@ function Scene({
   const copies = useRef<Array<Mesh | null>>([]);
   const flare = useMemo(glowTexture, []);
   const copy = useMemo(
-    () => (textures.size > 0 ? photocopyTexture(template, textures) : null),
-    [template, textures]
+    () => (textures.size > 0 ? photocopyTexture(template, textures, pageCount) : null),
+    [template, textures, pageCount]
   );
   useEffect(() => () => flare.dispose(), [flare]);
   useEffect(() => () => copy?.dispose(), [copy]);

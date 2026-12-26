@@ -6,6 +6,7 @@ import type {
   ZineTemplateId,
 } from "@/types/zine";
 import { canSwapFolderPages, folderLabel, isFolderTotal } from "./folder.ts";
+import { TUNNEL_LAYERS } from "./tunnel.ts";
 import { PAPER_MM, impose, pageSizeAt, posterSizeMm } from "./imposition.ts";
 
 export const PAPER_SIZES: Record<
@@ -54,6 +55,7 @@ export const ZINE_TEMPLATES: Record<ZineTemplateId, TemplateSpec> = {
     oddball: false,
     isDuplex: false,
     needsCut: true,
+    tools: "Gunting",
     defaultSize: "A4",
     defaultStock: "HVS 80gsm",
     foldingSteps: [
@@ -76,6 +78,8 @@ export const ZINE_TEMPLATES: Record<ZineTemplateId, TemplateSpec> = {
     oddball: false,
     isDuplex: true,
     needsCut: false,
+    tools: "Staples",
+    bindNote: "staples 2x di punggung",
     defaultSize: "A4",
     defaultStock: "Bookpaper 72gsm",
     foldingSteps: [
@@ -97,6 +101,7 @@ export const ZINE_TEMPLATES: Record<ZineTemplateId, TemplateSpec> = {
     oddball: true,
     isDuplex: true,
     needsCut: false,
+    tools: "Tangan saja",
     defaultSize: "A3",
     defaultStock: "Art Paper 120gsm",
     pageLabels: [
@@ -126,17 +131,19 @@ export const ZINE_TEMPLATES: Record<ZineTemplateId, TemplateSpec> = {
     name: "Folder Tab Bertingkat",
     tagline: "Satu map, lima booklet, lima tab bertingkat penuh.",
     description:
-      "Map berpunggung datar berisi lima booklet staples. Kelima tab indeks membagi penuh tepi kanan dari atas sampai bawah dan menjorok keluar melampaui tepi map; sampul depan map dicoak miring di tengah supaya tepi booklet pertama ikut mengintip.",
+      "Map berpunggung datar berisi lima booklet staples. Kelima tab indeks membagi penuh tepi kanan dari atas sampai bawah dan menjorok keluar melampaui tepi map; sampul depan map dicoak di tengah supaya tepi booklet pertama ikut mengintip.",
     oddball: true,
     isDuplex: true,
     needsCut: true,
+    tools: "Gunting, staples, lem",
+    bindNote: "staples 2x tiap booklet, tempel di punggung folder",
     defaultSize: "A3",
     defaultStock: "Art Paper 120gsm",
-    cutNote: "potong tepi map, coakan miring sampul depan, tepi booklet, dan tab",
+    cutNote: "potong tepi map, coakan sampul depan, tepi booklet, dan tab",
     foldingSteps: [
-      "Gunting tiap lembar booklet di garis tepi kiri dan kanan. Lembar terluar ikut membentuk tab bertingkat dari atas (0) sampai bawah (4).",
+      "Gunting tiap lembar booklet di garis tepi kiri dan kanan. Di lembar terluar, ikuti lengkung tabnya: (0) paling atas sampai (4) paling bawah.",
       "Tumpuk lembar satu booklet, lembar bertab paling luar. Staples dua kali di garis tengah, lalu lipat dua. Ulangi untuk kelima booklet.",
-      "Gunting lembar folder di tepi kiri-kanan mengikuti coakan miring di tengah sampul depan, lalu tekuk kedua garis punggung sampai rata.",
+      "Gunting lembar folder di tepi kiri-kanan mengikuti lengkung coakan di tengah sampul depan, lalu tekuk kedua garis punggung sampai rata.",
       "Tempel punggung kelima booklet berjajar di punggung folder, booklet (0) paling dekat sampul depan. Tutup map: kelima tab menjorok utuh di tepi kanan.",
     ],
     printerNotes: [
@@ -154,6 +161,7 @@ export const ZINE_TEMPLATES: Record<ZineTemplateId, TemplateSpec> = {
     oddball: true,
     isDuplex: true,
     needsCut: true,
+    tools: "Gunting",
     defaultSize: "A3",
     defaultStock: "Art Paper 120gsm",
     pageLabels: ["Sampul depan", "Sampul belakang"],
@@ -180,6 +188,7 @@ export const ZINE_TEMPLATES: Record<ZineTemplateId, TemplateSpec> = {
     oddball: true,
     isDuplex: true,
     needsCut: true,
+    tools: "Gunting",
     defaultSize: "A3",
     defaultStock: "Bookpaper 90gsm",
     pageLabels: ["Sampul depan", "Sampul belakang", "Bentang luar"],
@@ -197,6 +206,63 @@ export const ZINE_TEMPLATES: Record<ZineTemplateId, TemplateSpec> = {
       "Cetak bolak-balik, balik di sisi pendek. Wajik di sisi belakang harus jatuh tepat di balik wajik garis lipat.",
     ],
   },
+  flexagon: {
+    id: "flexagon",
+    name: "Zine Tanpa Ujung",
+    tagline: "Tekuk, buka dari tengah, halamannya berganti. Terus begitu.",
+    description:
+      "Segi enam yang dibalik dari dalam ke luar. Halaman keduanya tidak bisa ditemukan dari depan maupun belakang: ia baru muncul saat zinenya dilentur, lalu yang ketiga, lalu kembali ke yang pertama. Dicetak satu sisi, dan selembar kertas jadi dua zine.",
+    oddball: true,
+    isDuplex: false,
+    needsCut: true,
+    tools: "Gunting, lem",
+    copies: 2,
+    defaultSize: "A4",
+    defaultStock: "HVS 80gsm",
+    pageLabels: ["Muka pertama", "Muka tersembunyi", "Muka ketiga"],
+    cutNote: "gunting dua pita mengikuti garis luarnya",
+    bindNote: "lipat dua memanjang lalu lem",
+    foldingSteps: [
+      "Gunting satu pita. Lipat dua di garis panjang tengahnya, gambar di luar, lalu lem bagian dalamnya sampai rata.",
+      "Tekuk semua garis pendek bolak-balik ke dua arah, tiap garis dua kali.",
+      "Letakkan pita dengan kedua tulisan LEM menghadap ke atas. Hitung tiga segitiga dari kiri, lipat sisanya menimpa ke atas. Hitung tiga lagi, lipat menimpa sekali lagi.",
+      "Selipkan ujungnya ke bawah segitiga pertama, tekuk segitiga terakhir ke atas, lalu lem kedua tulisan LEM berhadapan.",
+      "Untuk membuka: cubit jadi tiga sirip, lalu rekahkan titik tengah atasnya. Kalau tidak mau terbuka, geser cubitan ke lipatan sebelah.",
+    ],
+    printerNotes: [
+      "Cetak satu sisi saja. Sisi belakangnya nanti dilem.",
+      "Halaman memang tampak terpotong jadi segitiga dan terputar. Gambarnya baru utuh setelah dilipat.",
+      "Dua pita di lembar ini kembar: satu lembar jadi dua zine.",
+    ],
+  },
+  "tunnel-book": {
+    id: "tunnel-book",
+    name: "Zine Terowongan",
+    tagline: "Tarik jadi panggung, lalu intip dari depan.",
+    description:
+      "Enam lapis kertas berlubang yang ditarik jadi diorama. Ceritanya tidak dibalik per halaman tapi dilihat menembus: bingkai, empat lapis siluet, dan layar di ujungnya. Didorong lagi, jadi rata dan muat di amplop.",
+    oddball: true,
+    isDuplex: false,
+    needsCut: true,
+    tools: "Cutter, lem",
+    defaultSize: "A4",
+    defaultStock: "Art Carton 210gsm",
+    pageLabels: ["Bingkai depan", "Lapis 2", "Lapis 3", "Lapis 4", "Lapis 5", "Layar belakang"],
+    cutNote: "potong enam lapis dan lubangnya",
+    bindNote: "lem sayap tiap lapis",
+    foldingSteps: [
+      "Potong keenam lapis di garis luarnya, lalu buang bagian lubangnya dengan cutter.",
+      "Tekuk sayap lapis 2 sampai 6 ke arah gambar. Garis di tengah sayap ditekuk ke arah sebaliknya, dan tab lemnya ke dalam.",
+      "Mulai dari belakang: oleskan lem di balik tab layar belakang, lalu tempelkan ke punggung lapis 5, rata di tepi kiri dan kanan.",
+      "Ulangi ke depan: lapis 5 ke punggung lapis 4, sampai lapis 2 menempel di punggung bingkai.",
+      "Setelah kering, pegang bingkai dan layar belakang, tarik pelan, lalu intip dari lubang depan.",
+    ],
+    printerNotes: [
+      "Cetak satu sisi di kertas tebal, minimal 160 gsm. Kertas tipis membuat lapisnya melengkung.",
+      "Bagian di dalam garis lubang memang ikut tercetak. Itu yang nanti dibuang.",
+      "Pemotongan lubang bisa dikerjakan pembuatnya sendiri. Lembar utuh saja sudah cukup.",
+    ],
+  },
 };
 
 export const TEMPLATE_LIST: TemplateSpec[] = [
@@ -206,6 +272,8 @@ export const TEMPLATE_LIST: TemplateSpec[] = [
   ZINE_TEMPLATES["square-twist"],
   ZINE_TEMPLATES["tulip-fold"],
   ZINE_TEMPLATES["folder-tabs"],
+  ZINE_TEMPLATES.flexagon,
+  ZINE_TEMPLATES["tunnel-book"],
 ];
 
 /** Punya halaman besar selembar penuh di posterBack. */
@@ -213,11 +281,22 @@ export function hasPosterPage(template: ZineTemplateId): boolean {
   return ZINE_TEMPLATES[template].poster !== undefined;
 }
 
+/** Digunting mengikuti bentuknya sendiri; bleed selalu ada dan tanda potong tidak dipakai. */
+export function cutsOwnShape(template: ZineTemplateId): boolean {
+  return template === "flexagon" || template === "tunnel-book";
+}
+
+/** Cara merakitnya dijelaskan langkah demi langkah di akhir PDF (src/lib/tutorial.ts). */
+export function hasTutorial(template: ZineTemplateId): boolean {
+  return cutsOwnShape(template);
+}
+
 /** Jumlah halaman biasa yang dicetak lipatan ini (booklet: bebas, kelipatan 4). */
 export function fixedPageCount(template: ZineTemplateId): number | null {
   if (template === "saddle-stitch" || template === "folder-tabs") return null;
   if (template === "square-twist") return 2;
-  return template === "tulip-fold" ? 3 : 8;
+  if (template === "tunnel-book") return TUNNEL_LAYERS;
+  return template === "tulip-fold" || template === "flexagon" ? 3 : 8;
 }
 
 export const BOOKLET_PAGE_COUNTS = [8, 12, 16, 20, 24];
@@ -279,6 +358,8 @@ export function describeJob(spec: JobSpec) {
   );
   return {
     sheetCount,
+    /** "1 lembar A4", ditambah hasilnya bila lebih dari satu zine. */
+    paper: `${sheetCount} lembar ${spec.paperSize}${template.copies ? `, jadi ${template.copies} zine` : ""}`,
     // Halaman pertama: sampul depan, atau map tertutup untuk Folder Tab.
     finished: formatMm(
       pageSizeAt(spec.templateId, spec.paperSize, spec.withMarks, 0, spec.pageCount)

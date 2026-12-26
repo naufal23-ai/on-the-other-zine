@@ -23,11 +23,15 @@ import { importImage } from "@/lib/import-files";
 import { ensureFonts } from "@/lib/render/fonts";
 import { zinePageSource } from "@/lib/render/page";
 import { STICKERS } from "@/lib/render/stickers";
+import { HEXAGON, flexGuides } from "@/lib/flexagon";
 import {
   FOLDER_SECTION_PAGES,
+  edgeInsets,
   folderGuides,
   folderTotal,
   isFolderTotal,
+  outlineClip,
+  pageOutline,
   resizeFolderPages,
   sectionPageCount,
 } from "@/lib/folder";
@@ -40,6 +44,7 @@ import {
   hasPosterPage,
   pageLabel,
 } from "@/lib/templates";
+import { holeClip, tunnelGuides } from "@/lib/tunnel";
 import { tulipGuides } from "@/lib/tulip";
 import { twistGuides } from "@/lib/twist";
 import type { CanvasElement, StickerKind, ZinePage, ZineProject } from "@/types/zine";
@@ -58,12 +63,14 @@ const bodySize = (pageMm: number) => Math.round(Math.max(10, Math.min(20, 1050 /
 function Thumb({
   page,
   aspect,
+  clip,
   active,
   number,
   onPick,
 }: {
   page: ZinePage;
   aspect: number;
+  clip?: string;
   active: boolean;
   number: string;
   onPick: () => void;
@@ -82,8 +89,8 @@ function Thumb({
       aria-label={page.label}
       className="group shrink-0 rounded-[3px] p-1.5 aria-[current=page]:bg-riso aria-[current=page]:text-pekat"
     >
-      <span className="block w-12 shadow-kertas lg:w-14">
-        <PageCanvas source={source} aspect={aspect} label="" background={page.backgroundColor} />
+      <span className={`block w-12 lg:w-14 ${clip ? "drop-shadow-sm" : "shadow-kertas"}`}>
+        <PageCanvas source={source} aspect={aspect} label="" background={page.backgroundColor} clip={clip} />
       </span>
       <span className="mt-1 block text-center font-mono text-[0.6875rem] group-aria-[current=page]:font-bold">
         {number}
@@ -139,10 +146,18 @@ export function Studio({ initial }: { initial: ZineProject }) {
       const targets = ["sampul-depan", "sampul-belakang", "bentang-luar"] as const;
       return tulipGuides(isPoster ? "bentang-dalam" : targets[index]);
     }
-    // Folder Tab: arsir bagian yang terbuang di jalur tab dan coakan.
+    // Folder Tab: jejak kertas yang digunting di jalur tab dan coakan.
     if (isFolder) return folderGuides(index, total);
+    if (project.templateId === "flexagon") return flexGuides();
+    if (project.templateId === "tunnel-book") return tunnelGuides(index);
     return undefined;
   }, [project.templateId, isPoster, index, isFolder, total]);
+  /** Halaman yang tidak persegi tampil dalam bentuk jadinya: bertab, segi enam, atau berlubang. */
+  const clipAt = (i: number) => {
+    if (project.templateId === "flexagon") return outlineClip(HEXAGON);
+    if (project.templateId === "tunnel-book") return holeClip(i);
+    return isFolder && i < total ? outlineClip(pageOutline(i, total)) : undefined;
+  };
   const selected = page.elements.find((el) => el.id === selectedId) ?? null;
 
   useEffect(() => {
@@ -540,6 +555,8 @@ export function Studio({ initial }: { initial: ZineProject }) {
               page={page}
               sizeMm={size}
               guides={guides}
+              clip={clipAt(index)}
+              insets={isFolder ? edgeInsets(index, total) : undefined}
               selectedId={selectedId}
               editingId={editingId}
               pen={tool === "coret" ? pen : null}
@@ -614,7 +631,7 @@ export function Studio({ initial }: { initial: ZineProject }) {
           <nav aria-label="Halaman" className={`overflow-x-auto bg-kertas-terang/95 px-2 py-1.5 ${sheetOpen ? "max-lg:hidden" : ""}`}>
             <div className="mx-auto flex w-max items-end gap-0.5">
               {project.pages.map((p, i) => (
-                <Thumb key={p.id} page={p} aspect={thumbAspect(i)} active={i === index} number={String(i + 1)} onPick={() => goTo(i)} />
+                <Thumb key={p.id} page={p} aspect={thumbAspect(i)} clip={clipAt(i)} active={i === index} number={String(i + 1)} onPick={() => goTo(i)} />
               ))}
               {hasPoster && (
                 <Thumb page={project.posterBack} aspect={thumbAspect(project.pages.length)} active={isPoster} number={template.poster?.short ?? "Poster"} onPick={() => goTo(project.pages.length)} />

@@ -27,7 +27,7 @@ export function drawCell(
   ctx.save();
   ctx.beginPath();
   if (cell.clip) {
-    clipPolygon(cell.clip, g).forEach(([x, y], i) =>
+    clipPolygon(cell.clip, g, undefined, cell.clipBleed).forEach(([x, y], i) =>
       i === 0 ? ctx.moveTo(x * k, y * k) : ctx.lineTo(x * k, y * k)
     );
     ctx.closePath();
@@ -66,6 +66,24 @@ export function drawSide(
   for (const cell of side.cells) {
     const source = sourceFor(cell.page);
     if (source) drawCell(ctx, cell, source, g, k);
+  }
+}
+
+/** Tulisan di bidang lem, beralas putih supaya terbaca di warna apa pun. */
+export function drawNotes(ctx: CanvasRenderingContext2D, side: SheetSide, k: number) {
+  for (const note of side.notes ?? []) {
+    ctx.save();
+    ctx.translate(note.x * k, note.y * k);
+    ctx.rotate(((note.rotation ?? 0) * Math.PI) / 180);
+    ctx.font = `700 ${note.size * k}px sans-serif`;
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    const w = ctx.measureText(note.text).width + note.size * k;
+    ctx.fillStyle = "#ffffff";
+    ctx.fillRect(-w / 2, -note.size * k * 0.75, w, note.size * k * 1.5);
+    ctx.fillStyle = "#161513";
+    ctx.fillText(note.text, 0, 0);
+    ctx.restore();
   }
 }
 

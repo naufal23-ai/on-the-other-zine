@@ -63,7 +63,14 @@ function Detail({ item }: { item: CatalogItem }) {
     <>
       {item.hiddenAt && <HiddenNotice item={item} />}
       {readable ? (
-        <ZineReader pages={pages} title={item.title} />
+        <ZineReader
+          pages={pages}
+          title={item.title}
+          templateId={item.pages.length === (item.templateId && fixedPageCount(item.templateId)) ? item.templateId : undefined}
+          folderTotal={
+            item.templateId === "folder-tabs" && isFolderTotal(item.pages.length) ? item.pages.length : undefined
+          }
+        />
       ) : (
         <div className="terpal relative py-16">
           <Eyelets />
@@ -260,6 +267,7 @@ function ArchiveActions({ item }: { item: CatalogItem }) {
           withMarks: false,
           withFoldLines: template.needsCut,
           withCard: true,
+          withTutorial: true,
           pages: posterLast && fixed !== null ? sources.slice(0, fixed) : sources,
           poster: posterLast && fixed !== null ? sources[fixed] : undefined,
         };

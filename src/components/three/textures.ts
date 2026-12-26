@@ -4,7 +4,7 @@ import { impose } from "@/lib/imposition";
 import type { TextureKey } from "@/lib/fold";
 import type { ZineTemplateId } from "@/types/zine";
 import { applyColorPass, context2d, createCanvas } from "@/lib/render/images";
-import { drawSide } from "@/lib/render/sheet";
+import { drawNotes, drawSide } from "@/lib/render/sheet";
 
 function toTexture(canvas: HTMLCanvasElement): CanvasTexture {
   const texture = new CanvasTexture(canvas);
@@ -48,10 +48,23 @@ export async function pageTexture(
   return toTexture(canvas);
 }
 
+/** Selembar warna polos, untuk punggung Folder Tab. */
+export function solidTexture(color: string) {
+  const canvas = createCanvas(4, 4);
+  const ctx = context2d(canvas);
+  ctx.fillStyle = color;
+  ctx.fillRect(0, 0, 4, 4);
+  return toTexture(canvas);
+}
+
 /** Salinan hitam-putih satu lembar, disusun dari halaman yang sudah digambar. */
-export function photocopyTexture(template: ZineTemplateId, pages: Map<TextureKey, Texture>) {
-  const numbered = [...pages.keys()].filter((k) => typeof k === "number").length;
-  const plan = impose(template, "A4", false, numbered);
+export function photocopyTexture(
+  template: ZineTemplateId,
+  pages: Map<TextureKey, Texture>,
+  /** Dari proyeknya, bukan dihitung dari tekstur: sesaat setelah ganti template teksturnya masih yang lama. */
+  pageCount: number
+) {
+  const plan = impose(template, "A4", false, pageCount);
   const { paperW, paperH } = plan.geometry;
   const canvas = createCanvas(512, (512 * paperH) / paperW);
   const ctx = context2d(canvas);
@@ -116,5 +129,6 @@ export async function sheetSideTexture(
   ctx.fillRect(0, 0, canvas.width, canvas.height);
   ctx.translate(-g.trimX * k, -g.trimY * k);
   drawSide(ctx, side, sourceFor, g, k);
+  drawNotes(ctx, side, k);
   return toTexture(canvas);
 }

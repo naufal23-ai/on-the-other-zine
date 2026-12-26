@@ -4,7 +4,9 @@ export type ZineTemplateId =
   | "poster-fold"
   | "square-twist"
   | "tulip-fold"
-  | "folder-tabs";
+  | "folder-tabs"
+  | "flexagon"
+  | "tunnel-book";
 
 export type PaperSizeId = "A4" | "A3" | "A3+";
 
@@ -106,6 +108,8 @@ export interface ZineProject {
   includeBleedMarks: boolean;
   includeFoldLines: boolean;
   includeOperatorSheet: boolean;
+  /** Tutorial bergambar di akhir PDF; kosong (draf lama) berarti ikut. */
+  includeTutorial?: boolean;
   pages: ZinePage[];
   posterBack: ZinePage; // poster Poster Lipat, atau bentang dalam Lipat Kincir/Tulip
   updatedAt: string;
@@ -234,6 +238,12 @@ export interface TemplateSpec {
   poster?: { label: string; short: string };
   /** Penyelesaian untuk tukang cetak bila ada yang digunting. */
   cutNote?: string;
+  /** Penyelesaian sesudah digunting, sebelum dilipat: staples atau lem. */
+  bindNote?: string;
+  /** Alat yang perlu disiapkan pembuatnya. */
+  tools: string;
+  /** Berapa zine yang jadi dari sekali cetak, bila lebih dari satu. */
+  copies?: number;
   foldingSteps: string[];
   printerNotes: string[];
 }

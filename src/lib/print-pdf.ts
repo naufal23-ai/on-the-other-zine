@@ -17,6 +17,8 @@ import {
 import { applyColorPass, context2d, createCanvas, type ColorPass } from "@/lib/render/images";
 import { zinePageSource, type PageSource } from "@/lib/render/page";
 import { drawSide, needsComposite } from "@/lib/render/sheet";
+import { FIGURE_DENSITY, drawFigure, tutorialSkins } from "@/lib/render/tutorial";
+import { tutorialFor, type Tutorial } from "@/lib/tutorial";
 import { ZINE_TEMPLATES, describeJob, hasPosterPage, paperLabel } from "@/lib/templates";
 
 const PT = 72 / 25.4;
@@ -34,6 +36,8 @@ export interface PrintJob {
   withMarks: boolean;
   withFoldLines: boolean;
   withCard: boolean;
+  /** Tutorial bergambar di akhir, untuk template yang punya. */
+  withTutorial: boolean;
   pages: PageSource[];
   poster?: PageSource;
 }
@@ -49,6 +53,7 @@ export function jobFromProject(project: ZineProject): PrintJob {
     withMarks: project.includeBleedMarks,
     withFoldLines: project.includeFoldLines,
     withCard: project.includeOperatorSheet,
+    withTutorial: project.includeTutorial ?? true,
     pages: project.pages.map(zinePageSource),
     poster: hasPosterPage(project.templateId)
       ? zinePageSource(project.posterBack)
@@ -185,9 +190,14 @@ class Pen {
     x: number,
     y: number,
     size: number,
-    opts: { bold?: boolean; grey?: number; maxW?: number; leading?: number } = {}
+    opts: { bold?: boolean; grey?: number; maxW?: number; fitW?: number; leading?: number } = {}
   ): number {
     const font = opts.bold ? this.fonts.bold : this.fonts.regular;
+    if (opts.fitW) {
+      // Satu baris yang mengecil sampai muat, supaya tidak menimpa sebelahnya.
+      const width = font.widthOfTextAtSize(this.clean(value, font), size * PT);
+      size *= Math.min(1, (opts.fitW * PT) / width);
+    }
     const pt = size * PT;
     const leading = (opts.leading ?? 1.35) * size;
     const lines: string[] = [];
@@ -232,12 +242,21 @@ class Pen {
     });
   }
 
+  /** Tulisan tegak lurus halaman di atas alas putih. */
+  tag(value: string, cx: number, cy: number, size: number, rotation = 0) {
+    const w = this.fonts.bold.widthOfTextAtSize(value, size * PT) / PT + size;
+    const h = size * 1.5;
+    const [bw, bh] = rotation % 180 === 0 ? [w, h] : [h, w];
+    this.rect(cx - bw / 2, cy - bh / 2, bw, bh, { fill: 1 });
+    this.centered(value, cx, cy, size, rotation);
+  }
+
   line(
     x1: number,
     y1: number,
     x2: number,
     y2: number,
-    opts: { width?: number; dash?: number[]; grey?: number } = {}
+    opts: { width?: number; dash?: number[]; phase?: number; grey?: number } = {}
   ) {
     this.page.drawLine({
       start: { x: x1 * PT, y: this.y(y1) },
@@ -245,6 +264,7 @@ class Pen {
       thickness: (opts.width ?? 0.1) * PT,
       color: this.grey(opts.grey ?? 0),
       dashArray: opts.dash?.map((d) => d * PT),
+      dashPhase: (opts.phase ?? 0) * PT,
     });
   }
 
@@ -329,9 +349,12 @@ function drawMarks(pen: Pen, plan: Imposition, side: SheetSide) {
 const creaseDash = (line: SheetSide["lines"][number], scale: number) =>
   (line.crease === "gunung" ? [2.6, 1, 0.5, 1] : [1.6, 1.6]).map((d) => d * scale);
 
-function drawGuides(pen: Pen, side: SheetSide) {
+function drawGuides(pen: Pen, side: SheetSide, withFoldLines: boolean) {
+  // Tulisan di bidang lem dan garis bentuk zine wajib ada: tanpa itu tidak bisa dirakit.
+  for (const note of side.notes ?? []) pen.tag(note.text, note.x, note.y, note.size, note.rotation);
   if (side.face === "belakang" && side.cells[0].page === "poster") return;
   for (const line of side.lines) {
+    if (!withFoldLines && !line.plain) continue;
     if (line.kind === "lipat") {
       pen.line(line.x1, line.y1, line.x2, line.y2, {
         width: 0.12,
@@ -339,9 +362,11 @@ function drawGuides(pen: Pen, side: SheetSide) {
         grey: 0.55,
       });
     } else {
-      pen.line(line.x1, line.y1, line.x2, line.y2, { width: 0.3, dash: [3, 1.6] });
+      // Alas putih, supaya garisnya terbaca di atas gambar yang gelap.
+      if (line.plain) pen.line(line.x1, line.y1, line.x2, line.y2, { width: 0.6, grey: 1 });
+      pen.line(line.x1, line.y1, line.x2, line.y2, { width: 0.3, dash: [3, 1.6], phase: line.run });
       // Garis yang mulai dari tepi kertas tidak punya ruang untuk ikon.
-      if (line.y1 === line.y2 && line.x1 > 0) pen.scissors(line.x1 - 7, line.y1, 6);
+      if (line.y1 === line.y2 && line.x1 > 0 && !line.plain) pen.scissors(line.x1 - 7, line.y1, 6);
     }
   }
 }
@@ -404,13 +429,13 @@ function drawDiagram(pen: Pen, plan: Imposition, side: SheetSide, x: number, y: 
     if (line.kind === "lipat") {
       pen.line(x1, y1, x2, y2, { width: 0.2, dash: creaseDash(line, 0.75), grey: 0.35 });
     } else {
-      pen.line(x1, y1, x2, y2, { width: 0.7 });
-      if (line.y1 === line.y2 && line.x1 > 0) pen.scissors(x1 - 6, y1, 6);
+      pen.line(x1, y1, x2, y2, { width: line.plain ? 0.4 : 0.7 });
+      if (line.y1 === line.y2 && line.x1 > 0 && !line.plain) pen.scissors(x1 - 6, y1, 6);
     }
   }
 }
 
-function drawCard(pen: Pen, job: PrintJob, plan: Imposition, lastPage: number) {
+function drawCard(pen: Pen, job: PrintJob, plan: Imposition, lastPage: number, tutorial: boolean) {
   const { paperW, paperH } = plan.geometry;
   const k = paperH / 210;
   const template = ZINE_TEMPLATES[job.templateId];
@@ -425,7 +450,14 @@ function drawCard(pen: Pen, job: PrintJob, plan: Imposition, lastPage: number) {
 
   pen.rect(0, 0, paperW, 30 * k, { fill: 0.92 });
   pen.text("KARTU INSTRUKSI TUKANG CETAK", m, 9 * k, 8 * k, { bold: true });
-  pen.text("Halaman 1 dan 2 cuma petunjuk, tidak ikut diperbanyak.", m, 20 * k, 4 * k);
+  pen.text(
+    tutorial
+      ? `Halaman 1, 2, dan ${lastPage + 1} sampai akhir cuma petunjuk, tidak ikut diperbanyak.`
+      : "Halaman 1 dan 2 cuma petunjuk, tidak ikut diperbanyak.",
+    m,
+    20 * k,
+    4 * k
+  );
 
   let y = 38 * k;
   y = pen.text(job.title || "Zine tanpa judul", m, y, 7 * k, {
@@ -438,10 +470,9 @@ function drawCard(pen: Pen, job: PrintJob, plan: Imposition, lastPage: number) {
 
   const isRiso = job.colorMode === "riso-2color";
   const finishing = [
-    job.withMarks ? "Potong di tanda sudut" : "",
+    plan.geometry.hasMarks ? "Potong di tanda sudut" : "",
     template.needsCut ? (template.cutNote ?? "gunting garis tengah") : "",
-    job.templateId === "saddle-stitch" ? "staples 2x di punggung" : "",
-    job.templateId === "folder-tabs" ? "staples 2x tiap booklet, tempel di punggung folder" : "",
+    template.bindNote ?? "",
     "lipat (lihat halaman 2)",
   ].filter(Boolean);
   const rows: Array<[string, string]> = [
@@ -458,7 +489,9 @@ function drawCard(pen: Pen, job: PrintJob, plan: Imposition, lastPage: number) {
           : "Warna penuh",
     ],
     ["Jenis kertas", job.paperStock],
-    ["Untuk 1 zine", `${info.sheetCount} lembar`],
+    template.copies
+      ? ["Hasilnya", `1 lembar jadi ${template.copies} zine`]
+      : ["Untuk 1 zine", `${info.sheetCount} lembar`],
     ["Penyelesaian", finishing.join(", ").replace(/^./, (c) => c.toUpperCase())],
     ["Ukuran jadi", info.poster ? `${info.finished}, dibuka ${info.poster}` : info.finished],
   ];
@@ -485,6 +518,7 @@ function drawCard(pen: Pen, job: PrintJob, plan: Imposition, lastPage: number) {
     drawDiagram(pen, plan, side, x, ry, diagramW);
     pen.text(sideName(side), x, ry + diagramH + 2 * k, 3.6 * k, {
       grey: 0.3,
+      fitW: diagramW,
     });
   });
   ry += diagramH + 11 * k;
@@ -518,7 +552,7 @@ function drawCard(pen: Pen, job: PrintJob, plan: Imposition, lastPage: number) {
   );
 }
 
-function drawFoldGuide(pen: Pen, job: PrintJob, plan: Imposition) {
+function drawFoldGuide(pen: Pen, job: PrintJob, plan: Imposition, tutorialAt: number | null) {
   const { paperW, paperH } = plan.geometry;
   const k = paperH / 210;
   const m = 14 * k;
@@ -531,6 +565,12 @@ function drawFoldGuide(pen: Pen, job: PrintJob, plan: Imposition) {
     pen.text(String(i + 1), m, y - 1 * k, 9 * k, { bold: true });
     y = pen.text(step, m + 11 * k, y, 5 * k, { maxW: stepW - 11 * k }) + 7 * k;
   });
+  if (tutorialAt !== null) {
+    pen.text(`Ini ringkasannya. Tutorial bergambar langkah demi langkah mulai di halaman ${tutorialAt}.`, m, y, 4.4 * k, {
+      bold: true,
+      maxW: stepW,
+    });
+  }
 
   const areaX = m + stepW + 12 * k;
   const areaW = paperW - areaX - m;
@@ -551,7 +591,89 @@ function drawFoldGuide(pen: Pen, job: PrintJob, plan: Imposition) {
     const x = areaX + (i % best.cols) * (best.w + gap);
     const dy = 28 * k + Math.floor(i / best.cols) * (h + label);
     drawDiagram(pen, plan, side, x, dy, best.w);
-    pen.text(sideName(side), x, dy + h + 1.4 * k, 3.4 * k, { grey: 0.3 });
+    pen.text(sideName(side), x, dy + h + 1.4 * k, 3.4 * k, { grey: 0.3, fitW: best.w });
+  });
+}
+
+const STEPS_PER_PAGE = 6;
+
+/** Berapa halaman yang dipakai tutorial; daftar "kalau macet" ikut di halaman terakhir. */
+function tutorialPages(tutorial: Tutorial): number {
+  const rest = tutorial.steps.length % STEPS_PER_PAGE;
+  // Daftar itu butuh satu baris kosong.
+  return Math.ceil(tutorial.steps.length / STEPS_PER_PAGE) + (rest === 0 || rest > 3 ? 1 : 0);
+}
+
+/** Tutorial bergambar, enam langkah per halaman. */
+async function drawTutorial(
+  addSheet: () => { page: PDFPage; pen: Pen },
+  embed: (canvas: HTMLCanvasElement) => Promise<Parameters<PDFPage["drawImage"]>[0]>,
+  job: PrintJob,
+  plan: Imposition,
+  tutorial: Tutorial
+) {
+  const { paperW, paperH } = plan.geometry;
+  const k = paperH / 210;
+  const m = 12 * k;
+  const gap = 7 * k;
+  const cols = 3;
+  const cellW = (paperW - m * 2 - gap * (cols - 1)) / cols;
+  const top = 31 * k;
+  const cellH = (paperH - top - 9 * k) / 2;
+  const imageH = 43 * k;
+  const skins = await tutorialSkins(job.templateId, job.pages);
+  const count = tutorialPages(tutorial);
+  const name = ZINE_TEMPLATES[job.templateId].name.toUpperCase();
+
+  for (let p = 0; p < count; p++) {
+    const { pen } = addSheet();
+    pen.text(`TUTORIAL: ${name}`, m, 9 * k, 7 * k, { bold: true });
+    pen.text(`${p + 1} dari ${count}`, paperW - m - 16 * k, 10 * k, 4 * k, { grey: 0.35 });
+    pen.text(
+      p === 0
+        ? `Siapkan: ${tutorial.tools}. ${tutorial.note}`
+        : "Bidang merah muda dilem. Panah merah menunjukkan arah gerak.",
+      m,
+      19 * k,
+      3.9 * k,
+      { maxW: paperW - m * 2, grey: 0.2 }
+    );
+    const steps = tutorial.steps.slice(p * STEPS_PER_PAGE, (p + 1) * STEPS_PER_PAGE);
+    for (const [i, step] of steps.entries()) {
+      const x = m + (i % cols) * (cellW + gap);
+      const y = top + Math.floor(i / cols) * cellH;
+      pen.line(x, y - 1.5 * k, x + cellW, y - 1.5 * k, { width: 0.25 });
+      pen.text(String(p * STEPS_PER_PAGE + i + 1), x, y, 7.5 * k, { bold: true });
+      pen.text(step.title, x + 11 * k, y + 1.6 * k, 4.7 * k, { bold: true, fitW: cellW - 11 * k });
+      const split = 2 * k;
+      // Gambar yang memanjang disusun ke bawah supaya tidak mengecil.
+      const parts = step.figures.length;
+      const w = step.column ? cellW : (cellW - split * (parts - 1)) / parts;
+      const h = step.column ? (imageH - split * (parts - 1)) / parts : imageH;
+      for (const [f, figure] of step.figures.entries()) {
+        const density = FIGURE_DENSITY / k;
+        const canvas = drawFigure(figure, skins, w * density, h * density, job.colorMode === "bw-photocopy");
+        const img = await embed(canvas);
+        canvas.width = canvas.height = 0;
+        const [dx, dy] = step.column ? [0, f * (h + split)] : [f * (w + split), 0];
+        pen.image(img, x + dx, y + 10 * k + dy, w, h);
+      }
+      pen.text(step.text, x, y + 11 * k + imageH, 3.35 * k, { maxW: cellW, leading: 1.3 });
+    }
+    if (p === count - 1) {
+      let y = top + (steps.length === 0 ? 0 : cellH);
+      pen.line(m, y - 1.5 * k, paperW - m, y - 1.5 * k, { width: 0.25 });
+      y = pen.text("Kalau macet", m, y + 1 * k, 6 * k, { bold: true }) + 2 * k;
+      for (const [problem, fix] of tutorial.trouble) {
+        const end = pen.text(problem, m, y, 4 * k, { bold: true, maxW: paperW * 0.3 });
+        y = Math.max(end, pen.text(fix, m + paperW * 0.33, y, 4 * k, { maxW: paperW * 0.67 - m * 2 })) + 3 * k;
+      }
+    }
+    // Beri browser waktu bernapas di antara halaman.
+    await new Promise((resolve) => setTimeout(resolve, 0));
+  }
+  skins.forEach((skin) => {
+    if (typeof skin !== "string") skin.width = skin.height = 0;
   });
 }
 
@@ -568,6 +690,8 @@ export async function buildPrintPdf(
   const passes = PASSES[job.colorMode];
   const cardPages = job.withCard ? 2 : 0;
   const lastPage = cardPages + plan.sides.length * passes.length;
+
+  const tutorial = job.withTutorial ? tutorialFor(job.templateId) : null;
 
   await Promise.all([...job.pages, ...(job.poster ? [job.poster] : [])].map((p) => p.prepare()));
 
@@ -586,8 +710,8 @@ export async function buildPrintPdf(
   };
 
   if (job.withCard) {
-    drawCard(addSheet().pen, job, plan, lastPage);
-    drawFoldGuide(addSheet().pen, job, plan);
+    drawCard(addSheet().pen, job, plan, lastPage, tutorial !== null);
+    drawFoldGuide(addSheet().pen, job, plan, tutorial ? lastPage + 1 : null);
   }
 
   const total = plan.sides.length * passes.length;
@@ -615,7 +739,7 @@ export async function buildPrintPdf(
           cell.h + cell.bleed.top + cell.bleed.bottom
         );
       }
-      if (job.withFoldLines) drawGuides(pen, side);
+      drawGuides(pen, side, job.withFoldLines);
       drawMarks(pen, plan, side);
       if (g.hasMarks) {
         const slug = [
@@ -641,6 +765,10 @@ export async function buildPrintPdf(
     }
   }
 
+  if (tutorial) {
+    await drawTutorial(addSheet, async (canvas) => doc.embedJpg(await toJpeg(canvas)), job, plan, tutorial);
+  }
+
   // Dialog cetak yang mendukung langsung terisi dengan benar.
   const prefs = doc.catalog.getOrCreateViewerPreferences();
   prefs.setPrintScaling(PrintScaling.None);
@@ -649,7 +777,7 @@ export async function buildPrintPdf(
       ? Duplex.DuplexFlipShortEdge
       : Duplex.Simplex
   );
-  if (cardPages) prefs.setPrintPageRange({ start: cardPages, end: lastPage - 1 });
+  if (cardPages || tutorial) prefs.setPrintPageRange({ start: cardPages, end: lastPage - 1 });
 
   return doc.save();
 }

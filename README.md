@@ -8,6 +8,7 @@ Bikin zine di browser, unduh PDF yang langsung dipahami tukang cetak, lalu titip
 | [PLAN.md](PLAN.md) | Yang sudah selesai dan tahap berikutnya |
 | [DESIGN.md](DESIGN.md) | Sistem tampilan: warna, huruf, komponen, aturan |
 | [PRODUCT.md](PRODUCT.md) | Konteks produk singkat dan arah desain |
+| [docs/modul-zine/](docs/modul-zine) | Rincian tiap template zine: bentuk, imposisi, simulator, aturan |
 | [AGENTS.md](AGENTS.md) | Catatan untuk agen AI (dibuat oleh `next dev`) |
 
 ## Menjalankan
@@ -62,6 +63,7 @@ src/
   lib/
     imposition.ts      urutan halaman di lembar cetak (sumber kebenaran cetak)
     fold.ts            model lipat 3D dari imposisi yang sama
+    folder.ts, flexagon.ts, tunnel.ts, twist.ts, tulip.ts   bentuk template yang tidak biasa
     shelf.ts           susunan rak: ukuran buku, isi bilik, urutan kota/pembuat/warna/bulan
     genre.ts           genre rak, dibaca dari tag karya
     print-pdf.ts       PDF siap cetak + Kartu Instruksi Tukang Cetak

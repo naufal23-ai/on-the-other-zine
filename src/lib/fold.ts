@@ -9,7 +9,22 @@
  * Satuan: lebar panel = 1. y ke atas, z ke arah penonton.
  */
 import type { ZineTemplateId } from "@/types/zine";
-import { FOLDER_SECTIONS, TAB_DEPTH, isFolderTotal, sectionPageCount } from "./folder.ts";
+import {
+  FLEX_LEAVES,
+  FLEX_LOOP,
+  FLEX_STATES,
+  FLEX_TURN,
+  STRIP,
+  TRI_H,
+  flexPoints,
+  leafLevel,
+  leafUp,
+  stripPoint,
+  stripPoints,
+  unitNormal,
+} from "./flexagon.ts";
+import { TAB, TUNNEL_ASPECT, TUNNEL_LAYERS, WALL, tunnelHole } from "./tunnel.ts";
+import { FOLDER_SECTIONS, TAB_DEPTH, isFolderTotal, pageOutline, sectionPageCount } from "./folder.ts";
 import { impose } from "./imposition.ts";
 import { TULIP_FACES, type TulipFace } from "./tulip.ts";
 import { TWIST_FACES, type Pt } from "./twist.ts";
@@ -20,13 +35,26 @@ export type UV = [number, number];
 /**
  * Tekstur yang bisa dipasang di panel: halaman bernomor, poster, atau satu
  * sisi lembar cetak utuh (Lipat Kincir dan Lipat Tulip, yang halamannya
- * terpotong-potong).
+ * terpotong-potong). Punggung Folder Tab hanya warna latar sampulnya.
  */
-export type TextureKey = number | "poster" | "lembar-depan" | "lembar-belakang";
+export type TextureKey =
+  | number
+  | "poster"
+  | "lembar-depan"
+  | "lembar-belakang"
+  | "punggung-luar"
+  | "punggung-dalam"
+  | `dinding-${number}`;
 
-/** Lipatan yang panelnya ditempeli gambar sisi lembar cetak utuh. */
-export function usesSheetTextures(template: ZineTemplateId): boolean {
-  return template === "square-twist" || template === "tulip-fold";
+/** Miringnya lembar di layar (radian), sebelum diputar pengguna. */
+export const TILT = { x: -0.42, y: 0.3 };
+
+/** Sisi lembar cetak yang ditempel utuh di panel; kosong bila memakai halaman satuan. */
+export function sheetTextures(template: ZineTemplateId): Array<"lembar-depan" | "lembar-belakang"> {
+  if (template === "flexagon") return ["lembar-depan"];
+  return template === "square-twist" || template === "tulip-fold"
+    ? ["lembar-depan", "lembar-belakang"]
+    : [];
 }
 
 export interface PanelFace {
@@ -41,13 +69,25 @@ export interface FoldPanel {
   /** Sisi yang menghadap penonton saat lembar terbuka. */
   front: PanelFace;
   back: PanelFace;
+  /**
+   * Bentuk panel setelah digunting, pecahan 0..1 dari sudut kiri-atas `front`.
+   * Kosong berarti panelnya utuh.
+   */
+  outline?: Pt[];
+  /** Lubang di tengah panel, pecahan yang sama. */
+  hole?: Pt[];
 }
 
 export interface FoldModel {
   template: ZineTemplateId;
   aspect: number;
   panels: FoldPanel[];
-  stages: Array<{ at: number; label: string }>;
+  /** `from`: kapan namanya mulai menyala, bila gerakannya dimulai jauh sebelum `at`. */
+  stages: Array<{ at: number; label: string; from?: number }>;
+  /** Lama animasi (milidetik) bila gerakannya lebih panjang dari lipatan biasa. */
+  duration?: number;
+  /** Posisi yang ditampilkan bagi pengguna yang meminta sedikit gerak. */
+  still?: number;
 }
 
 export interface FoldPose {
@@ -60,6 +100,11 @@ export interface FoldPose {
   turnZ: number;
   /** Kepekatan tiap panel bila ada yang memudar; kosong berarti semua 1. */
   opacity?: number[];
+  /**
+   * Ruang yang dipakai kamera, menggantikan kotak pembatas panel. Tanpa ini
+   * gambar ikut membesar dan mengecil tiap ada halaman yang sedang berdiri.
+   */
+  frame?: { min: Vec3; max: Vec3; reach: number };
 }
 
 const UPRIGHT: PanelFace["uv"] = [
@@ -98,6 +143,8 @@ export function createFoldModel(
   if (template === "square-twist") return twistModel(aspect);
   if (template === "tulip-fold") return tulipModel(aspect);
   if (template === "folder-tabs") return folderModel(aspect, pageCount);
+  if (template === "flexagon") return flexModel(aspect);
+  if (template === "tunnel-book") return tunnelModel(aspect);
 
   const { sides } = impose(template, "A4", false, pageCount);
 
@@ -238,26 +285,15 @@ export function foldPose(
   if (model.template === "square-twist") return poseTwist(t, layer);
   if (model.template === "tulip-fold") return poseTulip(t, layer);
   if (model.template === "folder-tabs") return poseFolder(t, h, layer);
+  if (model.template === "flexagon") return poseFlexagon(t, layer);
+  if (model.template === "tunnel-book") return poseTunnel(t, layer);
   return posePoster(t, h, layer);
 }
-
-const SPINE_UV_FRONT: PanelFace["uv"] = [
-  [0.985, 0.99],
-  [0.995, 0.99],
-  [0.995, 0.01],
-  [0.985, 0.01],
-];
-const SPINE_UV_BACK: PanelFace["uv"] = [
-  [0.015, 0.99],
-  [0.005, 0.99],
-  [0.005, 0.01],
-  [0.015, 0.01],
-];
 
 /**
  * Folder Tab: tiga panel map (sampul depan bercoak, punggung datar, sampul
  * belakang), lalu lima booklet masing-masing dua daun: daun belakang/isi
- * (sempit) dan daun sampul yang melebar jadi tab bertingkat penuh.
+ * (sempit) dan daun sampul yang melebar jadi tab.
  *
  * Urutan panel: sampul depan folder, punggung datar, sampul belakang folder,
  * lalu untuk booklet (0) sampai (4): daun belakang/isi, daun sampul bertab.
@@ -267,36 +303,27 @@ function folderModel(aspect: number, total: number): FoldModel {
     throw new Error(`Folder tab butuh 4 + 5 × (kelipatan 4) halaman, bukan ${total}.`);
   }
   const S = sectionPageCount(total);
+  /** Selembar kertas: halaman yang menghadap penonton saat dibuka, dan baliknya. */
+  const leaf = (id: string, front: number, back: number): FoldPanel => ({
+    id,
+    front: { page: front, uv: UPRIGHT },
+    back: { page: back, uv: UPRIGHT_BEHIND },
+    outline: pageOutline(front - 1, total)?.map(([x, y]): Pt => [x / 100, y / 100]),
+  });
   const panels: FoldPanel[] = [
-    {
-      id: "folder-depan",
-      front: { page: 2, uv: UPRIGHT },
-      back: { page: 1, uv: UPRIGHT_BEHIND },
-    },
+    leaf("folder-depan", 2, 1),
     {
       id: "folder-punggung",
-      front: { page: 2, uv: SPINE_UV_FRONT },
-      back: { page: 1, uv: SPINE_UV_BACK },
+      front: { page: "punggung-dalam", uv: UPRIGHT },
+      back: { page: "punggung-luar", uv: UPRIGHT_BEHIND },
     },
-    {
-      id: "folder-belakang",
-      front: { page: total - 1, uv: UPRIGHT },
-      back: { page: total, uv: UPRIGHT_BEHIND },
-    },
+    leaf("folder-belakang", total - 1, total),
   ];
   for (let s = 0; s < FOLDER_SECTIONS; s++) {
     const base = 2 + s * S;
     panels.push(
-      {
-        id: `booklet-${s}-belakang`,
-        front: { page: base + 3, uv: UPRIGHT },
-        back: { page: base + S, uv: UPRIGHT_BEHIND },
-      },
-      {
-        id: `booklet-${s}-sampul`,
-        front: { page: base + 1, uv: UPRIGHT },
-        back: { page: base + 2, uv: UPRIGHT_BEHIND },
-      }
+      leaf(`booklet-${s}-belakang`, base + S - 1, base + S),
+      leaf(`booklet-${s}-sampul`, base + 1, base + 2)
     );
   }
   return {
@@ -304,68 +331,85 @@ function folderModel(aspect: number, total: number): FoldModel {
     aspect,
     panels,
     stages: [
-      { at: 0, label: "Booklet terbuka" },
-      { at: 0.35, label: "Balik bertahap" },
-      { at: 0.68, label: "Tutup map" },
-      { at: 1, label: "Tab mengintip" },
+      { at: 0, label: "Map tertutup" },
+      { at: 0.2, label: "Buka sampul", from: 0.03 },
+      { at: 0.68, label: "Balik per tab", from: 0.23 },
+      { at: 1, label: "Tutup lagi", from: 0.71 },
     ],
+    duration: 9500,
+    still: 0.2,
   };
 }
 
+/** Booklet (0) sampai (3) berbalik ke kiri; booklet (4) tetap di kanan. */
+const TURNING = FOLDER_SECTIONS - 1;
+
 /**
- * Animasi mengikuti cara pakai map sebenarnya: mulai terbuka di bentang
- * booklet (3) dengan tab (0)–(3) di kiri dan tab (4) di kanan, lalu daun tiap
- * booklet berbalik ke kanan satu per satu sampai semua lima tab sejajar utuh
- * di kanan; terakhir punggung datar menekuk dan sampul depan bercoak menutup.
+ * Animasi mengikuti video referensi: map tertutup dengan kelima tab di kanan,
+ * sampul depan dibuka sampai daftar isinya terlihat, booklet dibalik satu per
+ * satu sehingga tabnya pindah ke kiri, lalu semuanya ditutup kembali.
+ *
+ * Daun yang berbalik selalu berurutan dan sudutnya tidak pernah saling
+ * mendahului, jadi kertasnya tidak pernah saling menembus.
  */
 function poseFolder(t: number, h: number, layer: number): FoldPose {
-  const tabbed = 1 + TAB_DEPTH;
   const slots = 2 * FOLDER_SECTIONS + 1;
-  const gap = layer * 0.75;
+  // Tebal tumpukan kira-kira sama dengan punggung aslinya: 6 mm untuk halaman 194 mm.
+  const gap = layer * 0.47;
   const thickness = gap * slots;
-  const close = stage(t, 0.7, 1);
-  const spineAngle = Math.PI - (Math.PI / 2) * close;
+
+  // 0 = di kanan (tertutup), 1 = sudah rebah di kiri.
+  const cover = stage(t, 0.02, 0.18) * (1 - stage(t, 0.84, 0.99));
+  const spineAngle = Math.PI / 2 + (Math.PI / 2) * cover;
   const spineAt = (u: number): Plan => [
     u * thickness * Math.cos(spineAngle),
     u * thickness * Math.sin(spineAngle),
   ];
-
   const hinge = spineAt(1);
-  const coverAngle = Math.PI * (1 - close);
-  const coverTip: Plan = [hinge[0] + Math.cos(coverAngle), hinge[1] + Math.sin(coverAngle)];
+  const coverAngle = Math.PI * cover;
 
   const corners: FoldPose["corners"] = [
-    upright(coverTip, hinge, h),
+    upright([hinge[0] + Math.cos(coverAngle), hinge[1] + Math.sin(coverAngle)], hinge, h),
     upright(hinge, [0, 0], h),
     upright([0, 0], [1, 0], h),
   ];
 
-  // Urutan balik dari kiri ke kanan: sampul (3), belakang (2), sampul (2), ..., sampul (0).
-  const leafPose = (k: number, w: number, flipOrder: number | null) => {
-    const turn =
-      flipOrder === null
-        ? 1
-        : stage(t, 0.04 + flipOrder * 0.085, 0.16 + flipOrder * 0.085);
-    const sp = spineAt(k / slots);
-    const zRight = k * gap;
-    const zLeft = (slots - k) * gap;
-    const hx = sp[0];
-    const hz = sp[1] + (1 - close) * (zLeft + (zRight - zLeft) * turn);
-    const angle = Math.PI * (1 - turn);
-    const tip: Plan = [hx + w * Math.cos(angle), hz + w * Math.sin(angle)];
-    return upright([hx, hz], tip, h);
+  /** Seberapa jauh satu daun sudah berbalik; `lag` menyusulkan daun kedua. */
+  const turned = (section: number, second: boolean) => {
+    if (section >= TURNING) return 0;
+    const go = 0.22 + section * 0.1 + (second ? 0.02 : 0);
+    const back = 0.7 + (TURNING - 1 - section) * 0.03 + (second ? 0 : 0.015);
+    return stage(t, go, go + 0.13) * (1 - stage(t, back, back + 0.15));
+  };
+
+  const leafPose = (k: number, width: number, turn: number) => {
+    const [sx, sz] = spineAt(k / slots);
+    const right = k * gap;
+    const left = (slots - k) * gap;
+    const hx = sx;
+    const hz = sz + cover * (right + (left - right) * turn);
+    const angle = Math.PI * turn;
+    return upright([hx, hz], [hx + width * Math.cos(angle), hz + width * Math.sin(angle)], h);
   };
 
   for (let s = 0; s < FOLDER_SECTIONS; s++) {
-    const orderFromBack = FOLDER_SECTIONS - 1 - s;
-    const kBack = 1 + 2 * orderFromBack;
-    const kCover = kBack + 1;
-    // Booklet (4) dan daun kanan booklet (3) sudah berada di kanan sejak t = 0.
-    const backFlip = s >= FOLDER_SECTIONS - 2 ? null : (FOLDER_SECTIONS - 3 - s) * 2 + 1;
-    const coverFlip = s === FOLDER_SECTIONS - 1 ? null : (FOLDER_SECTIONS - 2 - s) * 2;
-    corners.push(leafPose(kBack, 1, backFlip), leafPose(kCover, tabbed, coverFlip));
+    // Booklet (4) menempel di sampul belakang, (0) paling dekat sampul depan.
+    const k = 1 + 2 * (FOLDER_SECTIONS - 1 - s);
+    corners.push(leafPose(k, 1, turned(s, true)), leafPose(k + 1, 1 + TAB_DEPTH, turned(s, false)));
   }
-  return { corners, spine: null, turnY: 0, turnZ: 0 };
+
+  const wide = 1 + TAB_DEPTH;
+  return {
+    corners,
+    spine: null,
+    turnY: 0,
+    turnZ: 0,
+    frame: {
+      min: [-(wide + thickness) * cover, -h, 0],
+      max: [wide, 0, thickness],
+      reach: wide * cover,
+    },
+  };
 }
 
 /** Baris atas berputar ke belakang mengelilingi garis tengah lembar. */
@@ -709,4 +753,323 @@ function poseTulip(t: number, layer: number): FoldPose {
     turnY: 0,
     turnZ: (-Math.PI / 4) * stage(t, 0.88, 1),
   };
+}
+
+/* -------------------------------------------------------- Zine Tanpa Ujung */
+
+/** Saat segi enamnya rata dan satu halaman tampil utuh. */
+const FLEX_REST = [0.46, 0.63, 0.8, 1];
+
+/**
+ * Sepuluh daun, masing-masing dua panel: baris depan pita, lalu baris
+ * belakangnya yang menempel setelah pita dilipat memanjang. Gambarnya diambil
+ * dari lembar cetak, jadi yang dilentur di layar persis yang tercetak.
+ */
+function flexModel(aspect: number): FoldModel {
+  // Pita pertama saja; lembarnya memuat dua pita kembar.
+  const strips = impose("flexagon", "A4", false, 3).geometry;
+  const unit = strips.trimW / STRIP.w;
+  const panel = (i: number, side: "depan" | "belakang"): FoldPanel => {
+    const points = [0, 1, 2].map((k) => stripPoint(i + k, side));
+    const at = triangleOrder(i, side).map((k): UV => {
+      // Sedikit ke dalam, supaya warna segitiga sebelah tidak merembes di sambungan.
+      const [x, y] = [0, 1].map((axis) => {
+        const middle = (points[0][axis] + points[1][axis] + points[2][axis]) / 3;
+        return middle + (points[k][axis] - middle) * 0.976;
+      });
+      return [x / STRIP.w, 1 - (y * unit) / strips.trimH];
+    });
+    return {
+      id: `daun-${i}-${side}`,
+      front: { page: "lembar-depan", uv: fourth(at[0], at[1], at[2]) },
+      back: BLANK,
+      outline: [[0, 0], [1, 0], [0, 1]],
+    };
+  };
+  const leaves = Array.from({ length: FLEX_LEAVES }, (_, i) => i);
+  return {
+    template: "flexagon",
+    aspect,
+    panels: [...leaves.map((i) => panel(i, "depan")), ...leaves.map((i) => panel(i, "belakang"))],
+    stages: [
+      { at: 0, label: "Pita" },
+      { at: 0.18, label: "Dilem", from: 0.04 },
+      { at: FLEX_REST[0], label: "Hal. 1", from: 0.2 },
+      { at: FLEX_REST[1], label: "Hal. 2", from: 0.54 },
+      { at: FLEX_REST[2], label: "Hal. 3", from: 0.71 },
+      { at: FLEX_REST[3], label: "Lagi", from: 0.88 },
+    ],
+    duration: 15000,
+    still: FLEX_REST[0],
+  };
+}
+
+/** Urutan titik daun supaya searah jarum jam dilihat dari sisi yang tercetak. */
+const triangleOrder = (i: number, side: "depan" | "belakang") =>
+  (i % 2 === 0) === (side === "depan") ? [0, 1, 2] : [0, 2, 1];
+
+/** Sudut keempat jajar genjang, supaya segitiga bisa jadi panel biasa. */
+function fourth<T extends UV | Vec3>(a: T, b: T, d: T): [T, T, T, T] {
+  return [a, b, a.map((v, i) => b[i] + d[i] - v) as T, d];
+}
+
+const mix = (a: number, b: number, k: number) => a + (b - a) * k;
+
+/** Satu saat dalam pembuatan segi enam. Angka 0..1 kecuali `swing` (0..2). */
+export interface FlexMoment {
+  /** Baris belakang dilipat ke balik. */
+  half: number;
+  first?: number;
+  second?: number;
+  lift?: number;
+  tab?: number;
+  /** Naiknya lapis dalam tumpukan selama digulung. */
+  rolled?: number;
+  /** Lenturan ke-`step`: 1 = tiga sirip rapat, 2 = halaman berikutnya terbuka. */
+  flex?: { step: number; swing: number };
+}
+
+/** Kedua puluh panel, urut baris depan lalu baris belakang, sebelum dimiringkan. */
+export function flexPanels(moment: FlexMoment, layer: number): FoldPose["corners"] {
+  const { half, first = 0, second = 0, lift = 0, tab = 0, rolled = first, flex } = moment;
+  const strip = stripPoints({ lift, first, second, tab });
+  const flexing = flex !== undefined;
+  const { step, swing } = flex ?? { step: 0, swing: 0 };
+  const leaving = swing <= 1;
+  const fold = leaving ? swing : 2 - swing;
+  const state = leaving ? FLEX_STATES[step] : [...FLEX_STATES, FLEX_LOOP][step + 1];
+
+  const corners: FoldPose["corners"] = [];
+  const back: FoldPose["corners"] = [];
+  for (let i = 0; i < FLEX_LEAVES; i++) {
+    const leaf = state[i];
+    const points = flexing
+      ? flexPoints(leaf, fold, leaving)
+      : ([strip[i], strip[i + 1], strip[i + 2]] as [Vec3, Vec3, Vec3]);
+    const up: Vec3 = flexing ? leafUp(leaf, points) : [0, 0, 1];
+    const level = leafLevel(leaf, 0.5 + (leaving ? 0.5 : -0.5) * fold) * layer * (flexing ? 1 : rolled);
+    const n = unitNormal(...points);
+    const facing = i % 2 === 0 ? -1 : 1;
+    // Dua daun yang dilem berhadapan saling merapat di antara baliknya.
+    const glued = i === 0 || i === FLEX_LEAVES - 1 ? -0.3 : 0;
+    const shifted = (face: number) =>
+      points.map((p) =>
+        p.map((v, k) => v + up[k] * level + n[k] * facing * layer * (face * 0.2 + glued * (flexing ? 1 : rolled)))
+      ) as Vec3[];
+    const front = shifted(1);
+    const [a, b, c] = triangleOrder(i, "depan");
+    corners.push(fourth(front[a], front[b], front[c]));
+
+    // Baris belakang: tercermin di seberang garis lipat, lalu berputar ke balik.
+    const rear = half < 1
+      ? points.map(([x, y]): Vec3 => [x, -y * Math.cos(Math.PI * half), -y * Math.sin(Math.PI * half) - layer * 0.2 * half])
+      : shifted(-1);
+    const [d, e, f] = triangleOrder(i, "belakang");
+    back.push(fourth(rear[d], rear[e], rear[f]));
+  }
+  return [...corners, ...back];
+}
+
+function poseFlexagon(t: number, layer: number): FoldPose {
+  const flexing = t > FLEX_REST[0];
+  const step = flexing ? Math.min(2, FLEX_REST.slice(1, 3).filter((at) => t > at).length) : 0;
+  const swing = flexing ? 2 * stage(t, FLEX_REST[step] + 0.02, FLEX_REST[step + 1]) : 0;
+  const flat = flexPanels(
+    {
+      half: stage(t, 0.03, 0.17),
+      first: stage(t, 0.19, 0.28),
+      second: stage(t, 0.28, 0.37),
+      tab: stage(t, 0.41, 0.455),
+      // Daun pertama diangkat sebentar supaya ujung pita bisa menyelip di bawahnya.
+      lift: 0.45 * (stage(t, 0.24, 0.29) - stage(t, 0.38, 0.42)),
+      rolled: stage(t, 0.19, 0.4),
+      ...(flexing ? { flex: { step, swing } } : {}),
+    },
+    layer
+  );
+
+  // Bingkai pita mengecil pelan-pelan jadi bingkai segi enam yang diam.
+  const settle = flexing ? 1 : stage(t, 0.18, 0.4);
+  // Segi enamnya tegak menghadap pembaca, tidak miring seperti lembar cetak.
+  const turn = aim({ x: mix(TILT.x, -0.5, settle), y: mix(TILT.y, 0.06, settle) });
+  // Lenturan ketiga sambil diputar, supaya halaman 1 kembali tegak.
+  const spin = step === 2 ? (FLEX_TURN * Math.PI * swing) / 360 : 0;
+  const [cs, sn] = [Math.cos(spin), Math.sin(spin)];
+  const panels = flat.map(
+    (c) => c.map(([x, y, z]) => turn([x * cs - y * sn, x * sn + y * cs, z])) as FoldPose["corners"][number]
+  );
+  const all = panels.flatMap(([a, b, , d]) => [a, b, d]);
+  // Ayunan ke arah kamera tidak ikut mengecilkan gambarnya sepenuhnya.
+  const bounds = (pick: (...v: number[]) => number, hexagon: Vec3) =>
+    [0, 1, 2].map((k) => mix(pick(...all.map((p) => p[k])) * (k === 2 ? 0.35 : 1), hexagon[k], settle)) as Vec3;
+  return {
+    corners: panels,
+    spine: null,
+    turnY: 0,
+    turnZ: 0,
+    frame: {
+      min: bounds(Math.min, [-1.04, -TRI_H * 1.04, -0.3]),
+      max: bounds(Math.max, [1.04, TRI_H * 1.04, 0.3]),
+      reach: 0.3,
+    },
+  };
+}
+
+/* --------------------------------------------------------- Zine Terowongan */
+
+/** Lapis 1 tanpa sayap; lapis lain: lembar tengah, lalu tiga ruas sayap kiri dan kanan. */
+function tunnelModel(aspect: number): FoldModel {
+  const plain = (id: string, page: TextureKey): FoldPanel => ({
+    id,
+    front: { page, uv: UPRIGHT },
+    back: BLANK,
+  });
+  const panels = Array.from({ length: TUNNEL_LAYERS }, (_, i): FoldPanel[] => {
+    const hole = tunnelHole(i)?.map(([x, y]): Pt => [x / 100, y / 100]);
+    const wall: TextureKey = `dinding-${i + 1}`;
+    return [
+      { ...plain(`lapis-${i + 1}`, i + 1), hole },
+      ...(i === 0
+        ? []
+        : ["kiri", "kanan"].flatMap((side) =>
+            ["dinding-dalam", "dinding-luar", "tab"].map((part) => plain(`lapis-${i + 1}-${side}-${part}`, wall))
+          )),
+    ];
+  }).flat();
+  return {
+    template: "tunnel-book",
+    aspect,
+    panels,
+    stages: [
+      { at: 0, label: "Lapis" },
+      { at: 0.24, label: "Tekuk", from: 0.05 },
+      { at: 0.5, label: "Lem", from: 0.26 },
+      { at: 0.76, label: "Tarik", from: 0.54 },
+      { at: 1, label: "Intip", from: 0.8 },
+    ],
+    duration: 13000,
+    still: 0.76,
+  };
+}
+
+/**
+ * Putaran yang mengganti kemiringan bawaan kamera dengan `view`. Dengan
+ * begitu di t = 0 lembarnya tetap rebah, dan di akhir lubangnya tepat di depan.
+ */
+function aim(view: { x: number; y: number }): (p: Vec3) => Vec3 {
+  const spinX = ([x, y, z]: Vec3, a: number): Vec3 => [
+    x,
+    y * Math.cos(a) - z * Math.sin(a),
+    y * Math.sin(a) + z * Math.cos(a),
+  ];
+  const spinY = ([x, y, z]: Vec3, a: number): Vec3 => [
+    x * Math.cos(a) + z * Math.sin(a),
+    y,
+    -x * Math.sin(a) + z * Math.cos(a),
+  ];
+  return (p) => spinY(spinX(spinY(p, view.y), view.x - TILT.x), -TILT.y);
+}
+
+/** Titik-titik sayap kanan dilihat dari atas: [jarak keluar, ke depan]. */
+export function wing(fold: number, depth: number): Array<[number, number]> {
+  const inward = Math.PI - Math.asin(Math.min(1, depth / WALL));
+  const turns = [inward * fold, (Math.PI - inward) * fold, Math.PI * fold];
+  const points: Array<[number, number]> = [[0, 0]];
+  [WALL / 2, WALL / 2, TAB].forEach((length, i) => {
+    const [x, z] = points[i];
+    points.push([x + length * Math.cos(turns[i]), z + length * Math.sin(turns[i])]);
+  });
+  return points;
+}
+
+/** Satu lapis di `at`: lembar tengah, lalu tiga ruas sayap kiri dan tiga kanan. */
+export function tunnelPanels(i: number, at: Vec3, fold: number, depth: number, layer: number): FoldPose["corners"] {
+  const half = TUNNEL_ASPECT / 2;
+  const corners: FoldPose["corners"] = [];
+  const strip = (x1: number, z1: number, x2: number, z2: number) =>
+    corners.push(
+      ([[x1, 0.5, z1], [x2, 0.5, z2], [x2, -0.5, z2], [x1, -0.5, z1]] as Vec3[]).map(
+        ([x, y, z]): Vec3 => [at[0] + x, at[1] + y, at[2] + z]
+      ) as FoldPose["corners"][number]
+    );
+  strip(-half, 0, half, 0);
+  if (i === 0) return corners;
+  const points = wing(fold, depth);
+  // Tab berhenti setipis kertas di balik lapis di depannya.
+  points[2][1] -= layer * 0.5 * fold;
+  points[3][1] -= layer * 0.5 * fold;
+  for (const side of [-1, 1]) {
+    for (let k = 0; k < 3; k++) {
+      const [a, b] = side < 0 ? [points[k + 1], points[k]] : [points[k], points[k + 1]];
+      strip(side * (half + a[0]), a[1], side * (half + b[0]), b[1]);
+    }
+  }
+  return corners;
+}
+
+function poseTunnel(t: number, layer: number): FoldPose {
+  const fold = stage(t, 0.04, 0.24);
+  const pull = stage(t, 0.54, 0.76);
+  const peek = stage(t, 0.8, 0.98);
+  // Ruasnya setengah terbuka saat dirakit, lalu dirapatkan sebelum ditarik.
+  const depth = mix(mix(WALL * 0.7, WALL * 0.12, stage(t, 0.42, 0.52)), WALL * 0.97, pull);
+  const view = {
+    x: mix(mix(TILT.x, 0.3, stage(t, 0.3, 0.6)), 0, peek),
+    y: mix(mix(TILT.y, 0.5, stage(t, 0.3, 0.7)), 0, peek),
+  };
+  const turn = aim(view);
+  const full = TUNNEL_ASPECT + 2 * (WALL + TAB);
+
+  const corners: FoldPose["corners"] = [];
+  for (let i = 0; i < TUNNEL_LAYERS; i++) {
+    // Datang satu per satu dari jajaran 2 × 3, yang paling belakang duluan.
+    const order = (TUNNEL_LAYERS - 1 - i) * 0.022;
+    const gather = stage(t, 0.25 + order, 0.37 + order);
+    const home: Vec3 = [
+      (i % 2 === 0 ? -1 : 1) * (full / 2 + 0.06),
+      (1 - Math.floor(i / 2)) * 1.12,
+      0,
+    ];
+    const place: Vec3 = [0, 0, ((TUNNEL_LAYERS - 1) / 2 - i) * depth];
+    const lifted = Math.sin(Math.PI * gather) * (TUNNEL_LAYERS - i) * 0.12;
+    const at = home.map((v, k) => mix(v, place[k], gather) + (k === 2 ? lifted : 0)) as Vec3;
+    corners.push(
+      ...tunnelPanels(i, at, fold, depth, layer).map((c) => c.map(turn) as FoldPose["corners"][number])
+    );
+  }
+  return { corners, spine: null, turnY: 0, turnZ: 0 };
+}
+
+/* ------------------------------------------------------------ pembaca rak */
+
+export interface ReaderStop {
+  /** Titik di gerak lipatan. */
+  at: number;
+  /** Halaman yang terlihat (indeks mulai 0). */
+  pages: number[];
+  label: string;
+}
+
+/**
+ * Zine yang tidak dibuka seperti buku: pembaca rak menggerakkan lipatannya
+ * dari satu perhentian ke perhentian berikutnya.
+ */
+export function readerStops(template: ZineTemplateId): { stops: ReaderStop[]; loopAt?: number } | null {
+  if (template === "flexagon") {
+    return {
+      stops: [0, 1, 2].map((i) => ({ at: FLEX_REST[i], pages: [i], label: `Halaman ${i + 1} dari 3` })),
+      loopAt: FLEX_REST[3],
+    };
+  }
+  if (template === "tunnel-book") {
+    const pages = Array.from({ length: TUNNEL_LAYERS }, (_, i) => i);
+    return {
+      stops: [
+        { at: 0.53, pages: [0], label: "Tertutup" },
+        { at: 0.77, pages, label: "Ditarik jadi enam lapis" },
+        { at: 1, pages, label: "Diintip dari depan" },
+      ],
+    };
+  }
+  return null;
 }

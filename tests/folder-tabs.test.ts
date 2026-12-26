@@ -5,6 +5,7 @@ import {
   FOLDER_SECTIONS,
   NOTCH_DEPTH,
   SPINE_MM,
+  edgeInsets,
   TAB_DEPTH,
   canSwapFolderPages,
   folderCutaways,
@@ -16,7 +17,11 @@ import {
   isFolderTotal,
   isWidePage,
   notchSpan,
+  outlineClip,
+  pageOutline,
   resizeFolderPages,
+  tabExtent,
+  tabOutline,
   tabSpan,
 } from "../src/lib/folder.ts";
 import { impose, pageSizeAt, pageSizeMm, sheetGeometry, type SheetSide } from "../src/lib/imposition.ts";
@@ -163,14 +168,22 @@ test("tab membagi penuh tinggi 0..1 tanpa tumpang tindih; coakan sampul depan se
     assert.equal(tip.length, 1);
     const [a, b] = tabSpan(s);
     assert.ok(tip[0].y1 > g.trimY + a * g.trimH && tip[0].y2 < g.trimY + b * g.trimH);
-    if (s > 0) assert.ok(tabSpan(s - 1)[1] < a, "tab bertumpuk");
+    if (s > 0) assert.ok(near(tabSpan(s - 1)[1], a), "tab bertumpuk atau bercelah");
+    // Garis gunting menyambung dari atas ke bawah, putus-putusnya ikut menyambung.
+    const right = front.lines.filter((l) => l.kind === "gunting" && l.x1 > edgeR - 1e-6);
+    for (let i = 1; i < right.length; i++) {
+      assert.ok(near(right[i].x1, right[i - 1].x2) && near(right[i].y1, right[i - 1].y2), `(${s}) garis putus`);
+      const length = Math.hypot(right[i - 1].x2 - right[i - 1].x1, right[i - 1].y2 - right[i - 1].y1);
+      assert.ok(near(right[i].run!, right[i - 1].run! + length, 1e-6));
+    }
+    assert.ok(right.every((l) => l.y1 !== l.y2), "tidak ada guntingan di tepi kertas");
   }
   // Coakan sampul depan folder sejajar dengan tab (1)–(3) dan masuk sedalam L.notch.
   const [nTop, nBottom] = notchSpan();
   assert.ok(near(nTop, 0.2) && near(nBottom, 0.8));
   const folderR = g.trimX + g.trimW / 2 + L.spine / 2 + L.page;
   const notch = plan.sides[0].lines.filter((l) => l.kind === "gunting" && l.x1 > g.trimX + g.trimW / 2);
-  assert.equal(notch.length, 5);
+  assert.ok(near(Math.max(...notch.map((l) => Math.max(l.x1, l.x2))), folderR));
   assert.ok(near(Math.min(...notch.map((l) => Math.min(l.x1, l.x2))), folderR - L.notch));
 });
 
@@ -193,7 +206,27 @@ test("semua yang dicetak muat di kertas, termasuk bleed tepi depan", () => {
   }
 });
 
-test("bagian terbuang: tab kanan di sampul, cerminannya di halaman 2, coakan miring di sampul depan map", () => {
+test("bahu tab membulat: naik mulus dari pangkal ke ujung, tanpa sudut runcing", () => {
+  for (let s = 0; s < FOLDER_SECTIONS; s++) {
+    const line = tabOutline(s);
+    assert.equal(line.length % 2, 0);
+    // Turun terus dari atas ke bawah, dan tidak pernah lewat dari jalur tab.
+    for (let i = 1; i < line.length; i++) assert.ok(line[i][1] >= line[i - 1][1] - 1e-12);
+    assert.ok(line.every(([u]) => u >= 0 && u <= 1));
+    const [a, b] = tabSpan(s);
+    const base = tabExtent(s, 0);
+    assert.ok(near(base[0], a) && near(base[1], b));
+    let last = base;
+    for (let u = 0.1; u <= 1.0001; u += 0.1) {
+      const now = tabExtent(s, Math.min(1, u));
+      assert.ok(now[0] >= last[0] - 1e-12 && now[1] <= last[1] + 1e-12, "tab menyempit ke ujung");
+      last = now;
+    }
+    assert.ok(last[1] - last[0] > 0.12, "ujungnya cukup lebar untuk label");
+  }
+});
+
+test("bagian terbuang: tab kanan di sampul, cerminannya di halaman 2, coakan di sampul depan map", () => {
   const total = 24;
   const area = (poly: Array<[number, number]>) =>
     Math.abs(poly.reduce((s, [x, y], i) => {
@@ -203,15 +236,23 @@ test("bagian terbuang: tab kanan di sampul, cerminannya di halaman 2, coakan mir
   const cover = folderCutaways(2, total);
   const verso = folderCutaways(3, total);
   assert.equal(cover.length, 2);
-  // Jalur tab dikurangi luas trapesium tab (0) = bagian terbuang.
   const strip = 100 - 100 / (1 + TAB_DEPTH);
-  const [a, b] = tabSpan(0);
-  // Tab (0): bahu atas miring 0,6% (tepi atas), bahu bawah miring 1,6%.
-  const tabArea = strip * ((b - a) * 100 - ((0.006 + 0.016) / 2) * 100);
-  assert.ok(near(cover.reduce((s, p) => s + area(p), 0), strip * 100 - tabArea, 1e-6));
+  // Bentuk halaman + bagian terbuang = halaman utuh, di semua halaman yang bertab atau bercoak.
+  for (let i = 0; i < total; i++) {
+    const outline = pageOutline(i, total);
+    const waste = folderCutaways(i, total).reduce((s, p) => s + area(p), 0);
+    if (outline) {
+      assert.ok(near(area(outline) + waste, 100 * 100, 1e-6), `halaman ${i}`);
+      assert.ok(outlineClip(outline)!.startsWith("polygon("));
+    } else assert.equal(waste, 0);
+  }
+  assert.equal(outlineClip(null), undefined);
+  assert.ok(near(edgeInsets(2, total).right, strip / 100) && edgeInsets(2, total).left === 0);
+  assert.ok(near(edgeInsets(3, total).left, strip / 100) && edgeInsets(3, total).right === 0);
+  assert.deepEqual(edgeInsets(4, total), { left: 0, right: 0 });
   assert.ok(cover.flat().every(([x]) => x >= 100 - strip - 1e-9));
   assert.ok(verso.flat().every(([x]) => x <= strip + 1e-9));
-  // Coakan sampul depan map: trapesium masuk sedalam NOTCH_DEPTH di rentang 20%–80%.
+  // Coakan sampul depan map masuk sedalam NOTCH_DEPTH di rentang 20%–80%.
   const frontNotch = folderCutaways(0, total);
   const insideNotch = folderCutaways(1, total);
   assert.equal(frontNotch.length, 1);
@@ -277,17 +318,35 @@ test("proyek folder lama dengan jumlah halaman salah dilengkapi", () => {
   assert.equal(normalizeProject(fine), fine);
 });
 
-test("simulator 3D: punggung datar, booklet berbalik bertahap, map menutup rapat", () => {
+test("simulator 3D: map dibuka, booklet dibalik per tab, lalu ditutup tanpa saling menembus", () => {
   const model = createFoldModel("folder-tabs", 0.65, 24);
   assert.equal(model.panels.length, 3 + 2 * FOLDER_SECTIONS);
-  assert.deepEqual(model.panels.map((p) => p.front.page).slice(0, 5), [2, 2, 23, 5, 3]);
+  assert.deepEqual(
+    model.panels.slice(0, 5).map((p) => [p.front.page, p.back.page]),
+    [[2, 1], ["punggung-dalam", "punggung-luar"], [23, 24], [5, 6], [3, 4]]
+  );
+  // Isi booklet yang lebih tebal: daun belakang tetap pasangan halaman terakhir.
+  assert.deepEqual(
+    [createFoldModel("folder-tabs", 0.65, 44).panels[3]].map((p) => [p.front.page, p.back.page]),
+    [[9, 10]]
+  );
+  // Hanya sampul depan map dan lima daun bertab yang bentuknya digunting.
+  assert.deepEqual(model.panels.flatMap((p, i) => (p.outline ? [i] : [])), [0, 4, 6, 8, 10, 12]);
+
   const width = (c: number[][]) => Math.hypot(c[1][0] - c[0][0], c[1][1] - c[0][1], c[1][2] - c[0][2]);
   const tabbed = 1 + TAB_DEPTH;
   const spineW = width(foldPose(model, 0).corners[1]);
   assert.ok(spineW > 0.03 && spineW < 0.08);
-  for (let t = 0; t <= 1.0001; t += 0.05) {
+  /** Dari sampul depan ke belakang: sampul (0), belakang (0), sampul (1), ... */
+  const order = [0, ...Array.from({ length: FOLDER_SECTIONS }, (_, s) => [4 + 2 * s, 3 + 2 * s]).flat()];
+  /** Sudut daun dari jilid ke ujung: 0 = rebah di kanan, π = rebah di kiri. */
+  const angle = (c: number[][], fromTip: boolean) => {
+    const [hinge, tip] = fromTip ? [c[1], c[0]] : [c[0], c[1]];
+    return Math.atan2(tip[2] - hinge[2], tip[0] - hinge[0]);
+  };
+  for (let t = 0; t <= 1.0001; t += 0.01) {
     const pose = foldPose(model, Math.min(1, t));
-    // Semua panel kaku: lebar map = 1, punggung = tetap, booklet bertab = 1 + TAB_DEPTH.
+    // Semua panel kaku.
     assert.ok(near(width(pose.corners[0]), 1), `folder depan @${t}`);
     assert.ok(near(width(pose.corners[1]), spineW), `punggung @${t}`);
     assert.ok(near(width(pose.corners[2]), 1), `folder belakang @${t}`);
@@ -295,19 +354,34 @@ test("simulator 3D: punggung datar, booklet berbalik bertahap, map menutup rapat
       assert.ok(near(width(pose.corners[3 + 2 * s]), 1));
       assert.ok(near(width(pose.corners[4 + 2 * s]), tabbed));
     }
+    // Daun di depannya selalu sudah berbalik paling tidak sejauh daun di belakangnya.
+    const angles = order.map((i) => angle(pose.corners[i], i === 0));
+    for (let i = 1; i < angles.length; i++) {
+      assert.ok(angles[i] <= angles[i - 1] + 1e-9, `daun ${order[i]} mendahului @${t.toFixed(2)}`);
+    }
+    // Bingkai kamera memuat bukunya, tertutup maupun terbuka.
+    const { frame } = pose;
+    assert.ok(frame && frame.max[0] >= tabbed - 1e-9);
   }
-  const open = foldPose(model, 0);
-  // Terbuka: sampul depan & booklet (0)-(3) di kiri, booklet (4) di kanan.
-  assert.ok(open.corners[0].every((p) => p[0] <= 1e-9));
-  assert.ok(open.corners[4 + 2 * 4].every((p) => p[0] >= -spineW - 1e-9));
-  const mid = foldPose(model, 0.68);
-  // Sebelum map menutup: semua booklet sudah rata di kanan, sampul depan masih di kiri.
-  assert.ok(mid.corners[0].every((p) => p[0] <= 1e-9));
-  assert.ok(mid.corners[4].every((p) => p[0] >= -spineW - 1e-9));
-  const shut = foldPose(model, 1);
-  const z = (i: number) => shut.corners[i][0][2];
-  // Tertutup: sampul depan paling atas, (0) di atas (4), semua di kanan punggung.
-  for (let i = 2; i < shut.corners.length; i++) assert.ok(z(0) > z(i));
-  assert.ok(z(4) > z(4 + 2 * (FOLDER_SECTIONS - 1)));
-  assert.ok(shut.corners.every((c) => c.every((p) => p[0] >= -1e-9)));
+
+  const side = (pose: ReturnType<typeof foldPose>, i: number) => (angle(pose.corners[i], i === 0) > 1.5 ? "kiri" : "kanan");
+  const at = (t: number) => {
+    const pose = foldPose(model, t);
+    return { cover: side(pose, 0), tabs: Array.from({ length: FOLDER_SECTIONS }, (_, s) => side(pose, 4 + 2 * s)) };
+  };
+  const R = "kanan";
+  const K = "kiri";
+  assert.deepEqual(at(0), { cover: R, tabs: [R, R, R, R, R] });
+  assert.deepEqual(at(0.2), { cover: K, tabs: [R, R, R, R, R] });
+  assert.deepEqual(at(0.68), { cover: K, tabs: [K, K, K, K, R] });
+  assert.deepEqual(at(1), { cover: R, tabs: [R, R, R, R, R] });
+
+  for (const t of [0, 1]) {
+    const shut = foldPose(model, t);
+    const z = (i: number) => shut.corners[i][0][2];
+    // Tertutup: sampul depan paling atas, (0) di atas (4), semua di kanan punggung.
+    for (let i = 2; i < shut.corners.length; i++) assert.ok(z(0) > z(i));
+    assert.ok(z(4) > z(4 + 2 * (FOLDER_SECTIONS - 1)));
+    assert.ok(shut.corners.every((c) => c.every((p) => p[0] >= -1e-9)));
+  }
 });

@@ -51,7 +51,7 @@ export function bookSize(item: CatalogItem): BookSize {
       ? "lem"
       : item.templateId === "saddle-stitch"
         ? "staples"
-        : item.templateId === "folder-tabs"
+        : item.templateId === "folder-tabs" || item.templateId === "tunnel-book"
           ? "lem"
           : item.templateId
             ? "lipat"

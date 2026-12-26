@@ -20,6 +20,10 @@ interface Props {
   sizeMm: { w: number; h: number };
   /** Garis lipat dan area tertimpa, hanya tampil di editor. */
   guides?: EditorGuide[];
+  /** Bentuk halaman setelah digunting (`clip-path`), bila bukan persegi panjang. */
+  clip?: string;
+  /** Jalur kiri dan kanan yang sebagian besar digunting, pecahan lebar halaman. */
+  insets?: { left: number; right: number };
   selectedId: string | null;
   editingId: string | null;
   pen: Pen | null;
@@ -46,6 +50,7 @@ type Gesture =
   | { kind: "draw" };
 
 const SNAP_PX = 6;
+const NO_INSETS = { left: 0, right: 0 };
 const MIN_PX = 14;
 
 const rotate = (p: Point, rad: number): Point => ({
@@ -58,7 +63,7 @@ const GUIDE_STYLE: Record<EditorGuide["style"], React.SVGProps<SVGPolylineElemen
   gunung: { stroke: "#d93a22", strokeDasharray: "9 3 2 3", fill: "none" },
   sambungan: { stroke: "rgb(22 21 19 / 0.45)", strokeDasharray: "3 3", fill: "none" },
   tertutup: { stroke: "rgb(27 75 184 / 0.5)", strokeDasharray: "2 3", fill: "rgb(27 75 184 / 0.13)" },
-  terbuang: { stroke: "#161513", strokeDasharray: "5 3", fill: "rgb(217 58 34 / 0.22)" },
+  terbuang: { stroke: "rgb(255 255 255 / 0.5)", strokeDasharray: "4 4", fill: "none" },
 };
 
 function GuideLayer({ guides }: { guides: EditorGuide[] }) {
@@ -86,6 +91,8 @@ export function Stage({
   page,
   sizeMm,
   guides,
+  clip,
+  insets = NO_INSETS,
   selectedId,
   editingId,
   pen,
@@ -108,6 +115,8 @@ export function Stage({
   const aspect = sizeMm.w / sizeMm.h;
   const W = Math.max(0, Math.floor(Math.min(room.w, room.h * aspect)));
   const H = W / aspect;
+  /** Batas aman kiri dan kanan, pecahan lebar halaman. */
+  const safe = { left: insets.left + SAFE_MM / sizeMm.w, right: 1 - insets.right - SAFE_MM / sizeMm.w };
 
   useEffect(() => {
     const node = frame.current;
@@ -210,9 +219,8 @@ export function Stage({
   };
 
   const snap = (id: string, box: Box, cx: number, cy: number) => {
-    const safeX = (SAFE_MM / sizeMm.w) * W;
     const safeY = (SAFE_MM / sizeMm.h) * H;
-    const xs = [0, safeX, W / 2, W - safeX, W];
+    const xs = [0, safe.left * W, ((insets.left + 1 - insets.right) / 2) * W, safe.right * W, W];
     const ys = [0, safeY, H / 2, H - safeY, H];
     for (const other of page.elements) {
       if (other.id === id || Math.abs(other.rotation) > 1) continue;
@@ -349,7 +357,7 @@ export function Stage({
         tabIndex={0}
         role="application"
         aria-label={`Kanvas ${page.label}. Panah untuk menggeser, Enter untuk mengubah teks, Delete untuk menghapus.`}
-        className={`relative touch-none shadow-angkat outline-offset-8 select-none ${pen ? "cursor-crosshair" : ""}`}
+        className={`relative touch-none ${clip ? "" : "shadow-angkat"} outline-offset-8 select-none ${pen ? "cursor-crosshair" : ""}`}
         style={{ width: W, height: H }}
         onPointerDown={onPointerDown}
         onPointerMove={onPointerMove}
@@ -361,14 +369,17 @@ export function Stage({
         }}
         onKeyDown={onKeyDown}
       >
-        <canvas ref={canvas} className="absolute inset-0 size-full bg-white" />
+        {/* Bayangan ikut bentuk halaman, jadi dipasang di luar potongannya. */}
+        <div className={`absolute inset-0 ${clip ? "drop-shadow-[0_14px_16px_rgb(0_0_0/0.35)]" : ""}`}>
+          <canvas ref={canvas} className="absolute inset-0 size-full bg-white" style={{ clipPath: clip }} />
+        </div>
 
         <div
           aria-hidden="true"
           className="pointer-events-none absolute border border-dashed border-[#1b4bb8]/45"
           style={{
-            left: `${(SAFE_MM / sizeMm.w) * 100}%`,
-            right: `${(SAFE_MM / sizeMm.w) * 100}%`,
+            left: `${safe.left * 100}%`,
+            right: `${(1 - safe.right) * 100}%`,
             top: `${(SAFE_MM / sizeMm.h) * 100}%`,
             bottom: `${(SAFE_MM / sizeMm.h) * 100}%`,
           }}

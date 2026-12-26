@@ -51,10 +51,13 @@ export function FoldDemo({ project, stageClassName = "", autoplay = false, tone 
   );
   const size = pageSizeMm(templateId, paperSize, includeBleedMarks);
   const aspect = size.w / size.h;
-  const stages: Array<{ at: number; label: string; from?: number }> = useMemo(
-    () => (night ? COPIER_STAGES : createFoldModel(templateId, aspect, project.pages.length).stages),
-    [night, templateId, aspect, project.pages.length]
+  const model = useMemo(
+    () => createFoldModel(templateId, aspect, project.pages.length),
+    [templateId, aspect, project.pages.length]
   );
+  const stages: Array<{ at: number; label: string; from?: number }> = night ? COPIER_STAGES : model.stages;
+  const { still = 0.6 } = model;
+  const duration = night ? DURATION.fotokopi : (model.duration ?? DURATION.lipat);
 
   const move = useCallback((value: number) => {
     progress.current = value;
@@ -75,11 +78,11 @@ export function FoldDemo({ project, stageClassName = "", autoplay = false, tone 
     if (!autoplay || progress.current > 0) return;
     if (matchMedia("(prefers-reduced-motion: reduce)").matches) {
       // Tanpa animasi: langsung tunjukkan lembar yang sedang terlipat.
-      move(night ? 1 : 0.6);
+      move(night ? 1 : still);
       return;
     }
     setPlaying(true);
-  }, [autoplay, move, night]);
+  }, [autoplay, move, night, still]);
 
   useEffect(() => {
     if (!playing) return;
@@ -87,7 +90,6 @@ export function FoldDemo({ project, stageClassName = "", autoplay = false, tone 
       move(0);
       setRun((n) => n + 1);
     }
-    const duration = night ? DURATION.fotokopi : DURATION.lipat;
     let frame = 0;
     let last = performance.now();
     const tick = (now: number) => {
@@ -99,7 +101,7 @@ export function FoldDemo({ project, stageClassName = "", autoplay = false, tone 
     };
     frame = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(frame);
-  }, [playing, move, night]);
+  }, [playing, move, duration]);
 
   const current = [...stages].reverse().find((s) => t >= (s.from ?? s.at - 0.02)) ?? stages[0];
   const name = ZINE_TEMPLATES[templateId].name;
