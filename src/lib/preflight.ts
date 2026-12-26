@@ -2,11 +2,15 @@ import type { ZinePage, ZineProject } from "@/types/zine";
 import { pageSizeAt, posterSizeMm } from "@/lib/imposition";
 import { HEXAGON } from "@/lib/flexagon";
 import { edgeInsets, isFolderTotal } from "@/lib/folder";
-import { insidePolygon, tunnelHole } from "@/lib/tunnel";
+import { pageHole, pageInsets } from "@/lib/page-shape";
+import { insidePolygon } from "@/lib/tunnel";
 import type { Pt } from "@/lib/twist";
 import { getImage } from "@/lib/render/images";
+import { holidaysComplete } from "@/lib/calendar";
+import { calendarLayout } from "@/lib/render/calendar";
 import { elementHeight } from "@/lib/render/page";
 import { UNITS_PER_PAGE } from "@/lib/render/text";
+import { STITCH_CELLS, STITCH_EDGE, STITCH_PITCH_MM, originOf } from "@/lib/stitch";
 import { hasPosterPage } from "@/lib/templates";
 
 export interface Finding {
@@ -23,8 +27,8 @@ function checkPage(
   page: ZinePage,
   index: number,
   size: { w: number; h: number },
-  /** Jalur tepi yang digunting (Folder Tab), pecahan lebar halaman. */
-  insets = { left: 0, right: 0 },
+  /** Jalur tepi yang digunting (Folder Tab) atau tertutup jilid, pecahan lebar dan tinggi halaman. */
+  insets = { left: 0, right: 0, top: 0, bottom: 0 },
   /** Garis luar halaman dan lubangnya bila tidak persegi, persen halaman. */
   shape: { outline?: Pt[]; hole?: Pt[] | null } = {}
 ): Finding[] {
@@ -35,7 +39,32 @@ function checkPage(
 
   if (page.elements.length === 0) add("masih kosong");
 
+  const slack = 0.5;
   for (const el of page.elements) {
+    if (el.type === "calendar") {
+      const [w, h] = [(el.width / 100) * size.w, (el.height / 100) * size.h];
+      const point = calendarLayout(el, w, h).px * (72 / 25.4);
+      if (point < MIN_POINT) {
+        add(`angka tanggalnya ${point.toFixed(1).replace(".", ",")} pt, sulit dibaca setelah dicetak`);
+      }
+      const [left, top] = [(el.x / 100) * size.w, (el.y / 100) * size.h];
+      if (
+        Math.abs(el.rotation) < 1 &&
+        (left < SAFE_MM - slack ||
+          top < insets.top * size.h + SAFE_MM - slack ||
+          left + w > size.w - SAFE_MM + slack ||
+          top + h > (1 - insets.bottom) * size.h - SAFE_MM + slack)
+      ) {
+        add("kotak tanggalnya terlalu dekat ke tepi, bisa terpotong atau tertutup jilid");
+      }
+    }
+    if (el.type === "stitch" && !el.guide) {
+      const [c, r] = originOf(el);
+      const room = Math.min(c, r, STITCH_CELLS - c - el.rows[0].length, STITCH_CELLS - r - el.rows.length);
+      if (room < STITCH_EDGE) {
+        add(`lubangnya kurang dari ${STITCH_EDGE * STITCH_PITCH_MM} mm dari tepi, kertasnya gampang sobek saat benang ditarik`);
+      }
+    }
     if (el.type === "text") {
       const point = (el.fontSize / UNITS_PER_PAGE) * size.w * (72 / 25.4);
       if (point < MIN_POINT) {
@@ -57,16 +86,15 @@ function checkPage(
           add("teksnya kena sudut segi enam, bisa terpotong");
         }
         if (hole && insidePolygon(hole, middle)) add("ada teks di dalam lubang, ikut terbuang saat dipotong");
-        const slack = 0.5;
         if (top + height > size.h) {
           add("teksnya keluar dari halaman");
         } else if (
           left < insets.left * size.w + SAFE_MM - slack ||
-          top < SAFE_MM - slack ||
+          top < insets.top * size.h + SAFE_MM - slack ||
           right > (1 - insets.right) * size.w - SAFE_MM + slack ||
-          top + height > size.h - SAFE_MM + slack
+          top + height > (1 - insets.bottom) * size.h - SAFE_MM + slack
         ) {
-          add(`teksnya kurang dari ${SAFE_MM} mm dari tepi, bisa terpotong`);
+          add(`teksnya kurang dari ${SAFE_MM} mm dari tepi${insets.top || insets.bottom ? " atau jilid" : ""}, bisa terpotong`);
         }
       }
     }
@@ -91,14 +119,21 @@ export function checkProject(project: ZineProject): Finding[] {
       page,
       i,
       pageSizeAt(templateId, paperSize, includeBleedMarks, i, total),
-      folder ? edgeInsets(i, total) : undefined,
-      templateId === "flexagon"
-        ? { outline: HEXAGON }
-        : templateId === "tunnel-book"
-          ? { hole: tunnelHole(i) }
-          : undefined
+      { left: 0, right: 0, ...(folder ? edgeInsets(i, total) : {}), ...pageInsets(templateId, i) },
+      templateId === "flexagon" ? { outline: HEXAGON } : { hole: pageHole(templateId, i) }
     )
   );
+  // Diingatkan sekali, bukan dua belas kali.
+  const early = project.pages.findIndex((page) =>
+    page.elements.some((el) => el.type === "calendar" && !holidaysComplete(el.year))
+  );
+  if (early >= 0) {
+    findings.push({
+      pageIndex: early,
+      message:
+        "tanggal merah yang berpindah (Lebaran, Nyepi, cuti bersama) belum ada untuk tahun kalender ini. Tandai sendiri atau tunggu pengumuman resminya",
+    });
+  }
   if (hasPosterPage(templateId)) {
     findings.push(
       ...checkPage(

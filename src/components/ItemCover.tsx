@@ -9,11 +9,13 @@ export const A_SERIES = 1 / Math.SQRT2;
 
 export function ItemCover({ item, className }: { item: CatalogItem; className?: string }) {
   const cover = item.pages[0];
+  // Merch dari template tampil sebesar bentuk aslinya; kartu sulam itu persegi.
+  const aspect = (item.kind === "merch" && item.templateId && cover.aspect) || A_SERIES;
   const source = useMemo(() => catalogPageSource(cover), [cover]);
   return (
     <PageCanvas
       source={source}
-      aspect={A_SERIES}
+      aspect={aspect}
       label={`Sampul ${item.title}`}
       background={item.coverPaper}
       className={className}

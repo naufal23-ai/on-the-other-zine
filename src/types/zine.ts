@@ -6,7 +6,12 @@ export type ZineTemplateId =
   | "tulip-fold"
   | "folder-tabs"
   | "flexagon"
-  | "tunnel-book";
+  | "tunnel-book"
+  | "desk-calendar"
+  | "ring-calendar"
+  | "diorama-calendar"
+  | "pocket-comic"
+  | "stitch-card";
 
 export type PaperSizeId = "A4" | "A3" | "A3+";
 
@@ -16,6 +21,7 @@ export type PaperStockId =
   | "Bookpaper 90gsm"
   | "Art Paper 120gsm"
   | "Art Carton 210gsm"
+  | "Art Carton 260gsm"
   | "Kertas Koran / Newsprint";
 
 export type PrintColorMode = "full-color" | "riso-2color" | "bw-photocopy";
@@ -38,6 +44,24 @@ export type StickerKind =
   | "indie-stamp";
 
 export type EditorFontId = "potong" | "grotesk" | "mesintik" | "spidol" | "buku";
+
+/** Huruf sulam silang (src/lib/stitch-fonts.ts). */
+export type StitchFontId =
+  | "kotak"
+  | "kecil"
+  | "winifred"
+  | "kensington"
+  | "arthur"
+  | "rosewood"
+  | "penelope"
+  | "beloved"
+  | "florian"
+  | "embun"
+  | "kala"
+  | "kopi"
+  | "rasi"
+  | "prangko"
+  | "senja";
 
 export interface BaseCanvasElement {
   id: string;
@@ -83,7 +107,40 @@ export interface DoodleCanvasElement extends BaseCanvasElement {
   strokeWidth: number;
 }
 
+/** Kotak tanggal satu bulan. Hari dan tanggal merahnya dihitung, bukan diketik. */
+export interface CalendarCanvasElement extends BaseCanvasElement {
+  type: "calendar";
+  year: number;
+  month: number; // 1..12
+  font: EditorFontId;
+  color: string;
+  /** Hari Minggu dan tanggal merah. */
+  accent: string;
+  /** Nama tanggal merah ditulis di bawah kotaknya. */
+  showNames: boolean;
+  /** Tanggal yang dilingkari sendiri, misalnya ulang tahun. */
+  marked: number[];
+}
+
+/** Sulaman di Kartu Sulam. Selalu menempel di kisi, tidak bisa diputar atau diperbesar. */
+export interface StitchCanvasElement extends BaseCanvasElement {
+  type: "stitch";
+  /** Baris kotak: "#" benang utama, "o" benang kedua, "." kosong. */
+  rows: string[];
+  color: string;
+  accent: string;
+  /** Nama motif, untuk daftar isi halaman. */
+  label: string;
+  /** Diisi bila sulamannya tulisan. */
+  text?: string;
+  font?: StitchFontId;
+  /** Salinan di halaman pola: tampil sebagai titik tusuk dan tidak bisa diubah. */
+  guide?: boolean;
+}
+
 export type CanvasElement =
+  | StitchCanvasElement
+  | CalendarCanvasElement
   | TextCanvasElement
   | ImageCanvasElement
   | StickerCanvasElement
@@ -223,8 +280,12 @@ export interface CreatorProfile {
   isDemo?: boolean;
 }
 
+/** Penyaring di halaman Bikin zine. */
+export type TemplateCategory = "zine" | "kalender" | "merch";
+
 export interface TemplateSpec {
   id: ZineTemplateId;
+  category: TemplateCategory;
   name: string;
   tagline: string;
   description: string;

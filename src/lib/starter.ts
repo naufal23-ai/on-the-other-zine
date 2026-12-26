@@ -1,113 +1,14 @@
-import type {
-  CanvasElement,
-  EditorFontId,
-  ImageCanvasElement,
-  StickerKind,
-  TextCanvasElement,
-  ZinePage,
-  ZineProject,
-  ZineTemplateId,
-} from "@/types/zine";
+import type { CanvasElement, ZinePage, ZineProject, ZineTemplateId } from "@/types/zine";
+import { MONTHS } from "./calendar.ts";
 import { TAB_DEPTH, folderTotal, isFolderTotal, tabSpan } from "./folder.ts";
+import { BLUE, GREEN, INK, PAPER, PINK, RED, YELLOW, image, newId, sheet, sticker, text, type Bits, type Draft } from "./starter-bits.ts";
+import { deskDraft, dioramaDraft, ringDraft } from "./starter-calendars.ts";
+import { pocketDraft } from "./starter-pocket.ts";
+import { stitchDraft } from "./starter-stitch.ts";
+import { syncGuide } from "./stitch.ts";
 import { ZINE_TEMPLATES, pageLabel } from "./templates.ts";
 
-const PAPER = "#f6f1e4";
-const INK = "#161513";
-const PINK = "#ff4f9a";
-const BLUE = "#1d4fb8";
-const YELLOW = "#ffd02e";
-const GREEN = "#0f6b52";
-const RED = "#d93a22";
-
-export function newId(prefix: string): string {
-  return `${prefix}-${crypto.randomUUID().slice(0, 8)}`;
-}
-
-type Bits = Array<(z: number) => CanvasElement>;
-
-const text =
-  (
-    content: string,
-    [x, y, width]: [number, number, number],
-    font: EditorFontId,
-    fontSize: number,
-    color: string,
-    extra: Partial<TextCanvasElement> = {}
-  ) =>
-  (zIndex: number): CanvasElement => ({
-    id: newId("teks"),
-    type: "text",
-    text: content,
-    x,
-    y,
-    width,
-    height: 10,
-    rotation: 0,
-    zIndex,
-    font,
-    fontSize,
-    color,
-    align: "left",
-    weight: font === "potong" ? "bold" : "normal",
-    ...extra,
-  });
-
-const sticker =
-  (
-    kind: StickerKind,
-    [x, y, width, height]: [number, number, number, number],
-    color: string,
-    label = "",
-    rotation = 0
-  ) =>
-  (zIndex: number): CanvasElement => ({
-    id: newId("stiker"),
-    type: "sticker",
-    sticker: kind,
-    x,
-    y,
-    width,
-    height,
-    rotation,
-    zIndex,
-    color,
-    label,
-  });
-
-const image =
-  (
-    src: string,
-    alt: string,
-    [x, y, width, height]: [number, number, number, number],
-    extra: Partial<ImageCanvasElement> = {}
-  ) =>
-  (zIndex: number): CanvasElement => ({
-    id: newId("gambar"),
-    type: "image",
-    src,
-    alt,
-    x,
-    y,
-    width,
-    height,
-    rotation: 0,
-    zIndex,
-    filter: "none",
-    opacity: 1,
-    ...extra,
-  });
-
-const sheet = (backgroundColor: string, bits: Bits = []): Omit<ZinePage, "id" | "label"> => ({
-  backgroundColor,
-  elements: bits.map((bit, i) => bit(i + 1)),
-});
-
-type Draft = {
-  title: string;
-  subtitle: string;
-  pages: Array<Omit<ZinePage, "id" | "label">>;
-  poster?: Omit<ZinePage, "id" | "label">;
-};
+export { newId };
 
 /** Zine tentang cara melipat zine ini. Isinya sekaligus petunjuk. */
 function miniDraft(): Draft {
@@ -592,7 +493,15 @@ const DRAFTS: Record<ZineTemplateId, () => Draft> = {
   "folder-tabs": folderDraft,
   flexagon: flexagonDraft,
   "tunnel-book": tunnelDraft,
+  "desk-calendar": () => deskDraft(),
+  "ring-calendar": () => ringDraft(),
+  "diorama-calendar": () => dioramaDraft(),
+  "pocket-comic": pocketDraft,
+  "stitch-card": stitchDraft,
 };
+
+const isDateLabel = (value: string) =>
+  /^\d{4}$/.test(value) || MONTHS.some((name) => name.toUpperCase() === value.toUpperCase());
 
 export function blankPage(index: number, template: ZineTemplateId, total: number): ZinePage {
   return {
@@ -611,10 +520,25 @@ export function createProject(
   const draft = DRAFTS[templateId]();
   const total = draft.pages.length;
   const blank = mode === "kosong";
+  /** Kalender yang mulai kosong tetap punya nama bulan, tahun, dan kotak tanggalnya. */
+  const emptied = (index: number): ZinePage => {
+    const { elements } = draft.pages[index];
+    const dated = elements.some((el) => el.type === "calendar");
+    return {
+      ...blankPage(index, templateId, total),
+      elements: elements.flatMap((el): CanvasElement[] =>
+        el.type === "calendar"
+          ? [{ ...el, color: INK, accent: RED }]
+          : dated && el.type === "text" && isDateLabel(el.text)
+            ? [{ ...el, color: INK }]
+            : []
+      ),
+    };
+  };
 
-  return {
+  return syncGuide({
     id: newId("zine"),
-    title: blank ? "Zine tanpa judul" : draft.title,
+    title: blank ? (template.category === "zine" ? "Zine tanpa judul" : "Tanpa judul") : draft.title,
     subtitle: blank ? "" : draft.subtitle,
     authorName: "",
     templateId,
@@ -625,7 +549,7 @@ export function createProject(
     includeFoldLines: templateId !== "saddle-stitch" && templateId !== "poster-fold",
     includeOperatorSheet: true,
     pages: blank
-      ? Array.from({ length: total }, (_, i) => blankPage(i, templateId, total))
+      ? Array.from({ length: total }, (_, i) => emptied(i))
       : draft.pages.map((p, i) => ({
           ...p,
           id: newId("hal"),
@@ -637,5 +561,5 @@ export function createProject(
       label: template.poster?.label ?? "Poster",
     },
     updatedAt: new Date().toISOString(),
-  };
+  });
 }

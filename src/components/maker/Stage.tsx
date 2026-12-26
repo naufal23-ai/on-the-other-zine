@@ -8,7 +8,8 @@ import { context2d } from "@/lib/render/images";
 import { NO_BLEED, drawZinePage, elementHeight, preparePage } from "@/lib/render/page";
 import { layoutText } from "@/lib/render/text";
 import type { EditorGuide } from "@/lib/twist";
-import type { CanvasElement, DoodleCanvasElement, ZinePage } from "@/types/zine";
+import { STITCH_CELLS, STITCH_EDGE, hasCell, placeRows, type Cell } from "@/lib/stitch";
+import type { CanvasElement, DoodleCanvasElement, StitchCanvasElement, ZinePage } from "@/types/zine";
 
 export interface Pen {
   color: string;
@@ -22,15 +23,18 @@ interface Props {
   guides?: EditorGuide[];
   /** Bentuk halaman setelah digunting (`clip-path`), bila bukan persegi panjang. */
   clip?: string;
-  /** Jalur kiri dan kanan yang sebagian besar digunting, pecahan lebar halaman. */
-  insets?: { left: number; right: number };
+  /** Jalur tepi yang digunting atau tertutup jilid, pecahan lebar dan tinggi halaman. */
+  insets?: { left: number; right: number; top: number; bottom: number };
   selectedId: string | null;
   editingId: string | null;
   pen: Pen | null;
+  /** Alat Jarum sedang dipakai; `target` sulaman yang diubah, null bila belum ada. */
+  needle?: { target: StitchCanvasElement | null } | null;
   onSelect: (id: string | null) => void;
   onEdit: (id: string | null) => void;
   onChange: (id: string, patch: Partial<CanvasElement>, key: string) => void;
   onRemove: (id: string) => void;
+  onStitch?: (cells: Cell[], erase: boolean, key: string) => void;
   onDoodle: (doodle: Omit<DoodleCanvasElement, "id" | "zIndex">) => void;
   onKeyDown: (e: React.KeyboardEvent) => void;
 }
@@ -47,10 +51,11 @@ type Gesture =
   | { kind: "move"; id: string; start: Point; box: Box; key: string }
   | { kind: "resize"; el: CanvasElement; sx: number; sy: number; box: Box; anchor: Point; key: string }
   | { kind: "rotate"; id: string; box: Box; key: string }
-  | { kind: "draw" };
+  | { kind: "draw" }
+  | { kind: "stitch"; erase: boolean; last: Cell; key: string };
 
 const SNAP_PX = 6;
-const NO_INSETS = { left: 0, right: 0 };
+const NO_INSETS = { left: 0, right: 0, top: 0, bottom: 0 };
 const MIN_PX = 14;
 
 const rotate = (p: Point, rad: number): Point => ({
@@ -96,10 +101,12 @@ export function Stage({
   selectedId,
   editingId,
   pen,
+  needle,
   onSelect,
   onEdit,
   onChange,
   onRemove,
+  onStitch,
   onDoodle,
   onKeyDown,
 }: Props) {
@@ -115,8 +122,13 @@ export function Stage({
   const aspect = sizeMm.w / sizeMm.h;
   const W = Math.max(0, Math.floor(Math.min(room.w, room.h * aspect)));
   const H = W / aspect;
-  /** Batas aman kiri dan kanan, pecahan lebar halaman. */
-  const safe = { left: insets.left + SAFE_MM / sizeMm.w, right: 1 - insets.right - SAFE_MM / sizeMm.w };
+  /** Batas aman, pecahan lebar atau tinggi halaman. */
+  const safe = {
+    left: insets.left + SAFE_MM / sizeMm.w,
+    right: 1 - insets.right - SAFE_MM / sizeMm.w,
+    top: insets.top + SAFE_MM / sizeMm.h,
+    bottom: 1 - insets.bottom - SAFE_MM / sizeMm.h,
+  };
 
   useEffect(() => {
     const node = frame.current;
@@ -166,10 +178,17 @@ export function Stage({
     return { x: e.clientX - rect.left, y: e.clientY - rect.top };
   };
 
+  const cellAt = (p: Point): Cell => [Math.floor((p.x / W) * STITCH_CELLS), Math.floor((p.y / H) * STITCH_CELLS)];
+
   const hit = (p: Point): CanvasElement | undefined =>
     [...page.elements]
       .sort((a, b) => b.zIndex - a.zIndex)
       .find((el) => {
+        if (el.type === "stitch") {
+          // Sela kosong di antara silang tembus, tapi yang bersebelahan masih kena.
+          const [c, r] = cellAt(p);
+          return !el.guide && [-1, 0, 1].some((dc) => [-1, 0, 1].some((dr) => hasCell(el, [c + dc, r + dr])));
+        }
         const b = boxOf(el);
         const local = rotate({ x: p.x - b.cx, y: p.y - b.cy }, -b.rad);
         const slack = 4;
@@ -182,6 +201,13 @@ export function Stage({
     if (e.button !== 0 || (e.target as HTMLElement).closest("textarea")) return;
     surface.current!.setPointerCapture(e.pointerId);
     const p = toPage(e);
+    if (needle) {
+      const cell = cellAt(p);
+      const erase = needle.target !== null && hasCell(needle.target, cell);
+      gesture.current = { kind: "stitch", erase, last: cell, key: newKey("jarum") };
+      onStitch?.([cell], erase, gesture.current.key);
+      return;
+    }
     if (pen) {
       gesture.current = { kind: "draw" };
       setInk([p]);
@@ -219,9 +245,8 @@ export function Stage({
   };
 
   const snap = (id: string, box: Box, cx: number, cy: number) => {
-    const safeY = (SAFE_MM / sizeMm.h) * H;
     const xs = [0, safe.left * W, ((insets.left + 1 - insets.right) / 2) * W, safe.right * W, W];
-    const ys = [0, safeY, H / 2, H - safeY, H];
+    const ys = [0, safe.top * H, H / 2, safe.bottom * H, H];
     for (const other of page.elements) {
       if (other.id === id || Math.abs(other.rotation) > 1) continue;
       const b = boxOf(other);
@@ -251,6 +276,21 @@ export function Stage({
     if (!g) return;
     const p = toPage(e);
 
+    if (g.kind === "stitch") {
+      const [c, r] = cellAt(p);
+      const [c0, r0] = g.last;
+      const steps = Math.max(Math.abs(c - c0), Math.abs(r - r0));
+      if (steps === 0) return;
+      // Gerak cepat melompati kotak; yang terlewat diisi sepanjang garisnya.
+      const cells = Array.from({ length: steps }, (_, i): Cell => [
+        Math.round(c0 + ((c - c0) * (i + 1)) / steps),
+        Math.round(r0 + ((r - r0) * (i + 1)) / steps),
+      ]);
+      g.last = [c, r];
+      onStitch?.(cells, g.erase, g.key);
+      return;
+    }
+
     if (g.kind === "draw") {
       setInk((prev) => {
         const tail = prev[prev.length - 1];
@@ -263,6 +303,15 @@ export function Stage({
       const dx = p.x - g.start.x;
       const dy = p.y - g.start.y;
       if (Math.hypot(dx, dy) < 3 && snapLines.x.length + snapLines.y.length === 0) return;
+      const moved = page.elements.find((el) => el.id === g.id);
+      if (moved?.type === "stitch") {
+        const { x, y } = placeRows(moved.rows, [
+          Math.round(((g.box.cx - g.box.w / 2 + dx) / W) * STITCH_CELLS),
+          Math.round(((g.box.cy - g.box.h / 2 + dy) / H) * STITCH_CELLS),
+        ]);
+        if (x !== moved.x || y !== moved.y) onChange(g.id, { x, y }, g.key);
+        return;
+      }
       const { cx, cy } = e.altKey
         ? { cx: g.box.cx + dx, cy: g.box.cy + dy }
         : snap(g.id, g.box, g.box.cx + dx, g.box.cy + dy);
@@ -291,7 +340,7 @@ export function Stage({
     const corner = sx !== 0 && sy !== 0;
     let drop = (sy * h) / 2;
 
-    if (corner && el.type !== "image") {
+    if (corner && el.type !== "image" && el.type !== "calendar") {
       const k = Math.max(MIN_PX / box.w, (w / box.w + h / box.h) / 2);
       w = box.w * k;
       h = box.h * k;
@@ -344,11 +393,13 @@ export function Stage({
   const editing = page.elements.find((el) => el.id === editingId);
   const box = selected && W ? boxOf(selected) : null;
   const handles =
-    selected?.type === "image"
+    selected?.type === "image" || selected?.type === "calendar"
       ? [[-1, -1], [1, -1], [-1, 1], [1, 1], [0, -1], [0, 1], [-1, 0], [1, 0]]
-      : selected?.type === "text"
-        ? [[-1, -1], [1, -1], [-1, 1], [1, 1], [-1, 0], [1, 0]]
-        : [[-1, -1], [1, -1], [-1, 1], [1, 1]];
+      : selected?.type === "stitch"
+        ? []
+        : selected?.type === "text"
+          ? [[-1, -1], [1, -1], [-1, 1], [1, 1], [-1, 0], [1, 0]]
+          : [[-1, -1], [1, -1], [-1, 1], [1, 1]];
 
   return (
     <div ref={frame} className="grid h-full w-full place-items-center">
@@ -357,7 +408,7 @@ export function Stage({
         tabIndex={0}
         role="application"
         aria-label={`Kanvas ${page.label}. Panah untuk menggeser, Enter untuk mengubah teks, Delete untuk menghapus.`}
-        className={`relative touch-none ${clip ? "" : "shadow-angkat"} outline-offset-8 select-none ${pen ? "cursor-crosshair" : ""}`}
+        className={`relative touch-none ${clip ? "" : "shadow-angkat"} outline-offset-8 select-none ${pen || needle ? "cursor-crosshair" : ""}`}
         style={{ width: W, height: H }}
         onPointerDown={onPointerDown}
         onPointerMove={onPointerMove}
@@ -380,11 +431,23 @@ export function Stage({
           style={{
             left: `${safe.left * 100}%`,
             right: `${(1 - safe.right) * 100}%`,
-            top: `${(SAFE_MM / sizeMm.h) * 100}%`,
-            bottom: `${(SAFE_MM / sizeMm.h) * 100}%`,
+            top: `${safe.top * 100}%`,
+            bottom: `${(1 - safe.bottom) * 100}%`,
           }}
         />
         {guides && <GuideLayer guides={guides} />}
+        {needle && (
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute"
+            style={{
+              inset: `${(STITCH_EDGE / STITCH_CELLS) * 100}%`,
+              backgroundImage:
+                "linear-gradient(to right, rgb(27 75 184 / 0.28) 1px, transparent 1px), linear-gradient(to bottom, rgb(27 75 184 / 0.28) 1px, transparent 1px)",
+              backgroundSize: `${W / STITCH_CELLS}px ${H / STITCH_CELLS}px`,
+            }}
+          />
+        )}
         {snapLines.x.map((x) => (
           <span key={`x${x}`} aria-hidden="true" className="pointer-events-none absolute inset-y-0 w-px bg-terpal shadow-[0_0_0_0.5px_white]" style={{ left: x }} />
         ))}
@@ -405,7 +468,7 @@ export function Stage({
           </svg>
         )}
 
-        {selected && box && !editing && !pen && (
+        {selected && box && !editing && !pen && !needle && (
           <div
             className="pointer-events-none absolute shadow-[0_0_0_3.5px_rgb(255_255_255/0.85)] outline-2 outline-terpal"
             style={{
@@ -433,13 +496,15 @@ export function Stage({
                 />
               </span>
             ))}
-            <span
-              onPointerDown={(e) => startHandle(e, selected, "rotate")}
-              className="pointer-events-auto absolute left-1/2 grid size-8 -translate-x-1/2 cursor-grab place-items-center rounded-full bg-terpal text-white shadow-kertas ring-2 ring-white"
-              style={box.cy - box.h / 2 < 48 ? { top: "calc(100% + 0.75rem)" } : { bottom: "calc(100% + 0.75rem)" }}
-            >
-              <RotateCw className="size-4" />
-            </span>
+            {selected.type !== "stitch" && (
+              <span
+                onPointerDown={(e) => startHandle(e, selected, "rotate")}
+                className="pointer-events-auto absolute left-1/2 grid size-8 -translate-x-1/2 cursor-grab place-items-center rounded-full bg-terpal text-white shadow-kertas ring-2 ring-white"
+                style={box.cy - box.h / 2 < 48 ? { top: "calc(100% + 0.75rem)" } : { bottom: "calc(100% + 0.75rem)" }}
+              >
+                <RotateCw className="size-4" />
+              </span>
+            )}
           </div>
         )}
 

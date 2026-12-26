@@ -12,6 +12,7 @@ import {
   ShapeUtils,
   type Texture,
   Vector2,
+  Vector3,
 } from "three";
 import {
   createFoldModel,
@@ -24,7 +25,9 @@ import {
   TILT,
   sheetTextures,
 } from "@/lib/fold";
+import { isCalendar } from "@/lib/calendar";
 import { TAB_DEPTH, isFolderTotal, isWidePage } from "@/lib/folder";
+import { pageSizeAt } from "@/lib/imposition";
 import type { PageSource } from "@/lib/render/page";
 import type { ZineTemplateId } from "@/types/zine";
 import { DPR, LIGHT, SHADOW_MAP } from "./quality";
@@ -90,6 +93,13 @@ export const CAMERA_Z = 9;
  */
 const DESK_VIEW = { tilt: { x: -0.2, y: 0.08 }, z: 24, fov: 12.27, near: 14, far: 40 };
 
+/** Yang bukan lembar rata: bayangannya dua sisi, dan lantainya jauh di belakang. */
+const isObject = (template: ZineTemplateId) => template === "tunnel-book" || isCalendar(template);
+/** Jadinya kecil dan dilihat lama, jadi boleh membesar sampai memenuhi layar. */
+const fillsStage = (template: ZineTemplateId) =>
+  isCalendar(template) || template === "pocket-comic" || template === "stitch-card";
+const RING_AXIS = new Vector3(0, 0, 1);
+
 /** Seberapa penuh layar terisi setelah dimiringkan dan kena perspektif. */
 function screenFill(
   corners: Vec3[][],
@@ -138,6 +148,7 @@ export function Sheet({
 }) {
   const group = useRef<Group>(null);
   const staples = useRef<Group>(null);
+  const rings = useRef<Group>(null);
   const viewport = useThree((s) => s.viewport);
   const invalidate = useThree((s) => s.invalidate);
   const panels = useMemo(
@@ -183,7 +194,9 @@ export function Sheet({
       }
     }
     // Yang harus muat di layar: seluruh panel, atau bingkai tetap beserta daun yang berdiri.
-    const visible: Vec3[][] = frame
+    const visible: Vec3[][] = frame?.points
+      ? [frame.points]
+      : frame
       ? [
           [min[0], max[0]].flatMap((x) => [min[1], max[1]].map((y): Vec3 => [x, y, max[2]])),
           [min[1], max[1]].map((y): Vec3 => [0, y, frame.reach]),
@@ -195,7 +208,7 @@ export function Sheet({
     const sheetWidth = model.template === "saddle-stitch" || model.template === "folder-tabs" ? 2 : 4;
     // Zine yang sudah terlipat boleh membesar, tapi tetap terasa lebih kecil.
     const flat = (viewport.width * 0.84) / sheetWidth;
-    let [low, scale] = [0, flat * (sheetWidth === 2 ? 1.25 : 2.1)];
+    let [low, scale] = [0, flat * (sheetWidth === 2 ? 1.25 : fillsStage(model.template) ? 5 : 2.1)];
     if (fills(scale)) {
       let high = scale;
       for (let i = 0; i < 12; i++) {
@@ -233,6 +246,18 @@ export function Sheet({
       panels[i].back.computeBoundingSphere();
     });
 
+    if (rings.current && pose.rings) {
+      const { centers, axis, radius } = pose.rings;
+      rings.current.visible = radius > 0.01;
+      const facing = new Vector3(...axis).normalize();
+      rings.current.children.forEach((ring, i) => {
+        const at = centers[i];
+        ring.position.set((at[0] - mid[0]) * scale, (at[1] - mid[1]) * scale, (at[2] - mid[2]) * scale);
+        ring.quaternion.setFromUnitVectors(RING_AXIS, facing);
+        ring.scale.setScalar(Math.max(radius, 1e-3) * scale);
+      });
+    }
+
     if (staples.current) {
       staples.current.visible = pose.spine !== null;
       if (pose.spine) {
@@ -263,7 +288,7 @@ export function Sheet({
         color={map ? "#ffffff" : "#f7f2e6"}
         side={side}
         // Tanpa ini hanya daun yang membelakangi lampu yang berbayang.
-        shadowSide={model.template === "folder-tabs" || model.template === "tunnel-book" ? DoubleSide : null}
+        shadowSide={model.template === "folder-tabs" || isObject(model.template) ? DoubleSide : null}
         transparent={alpha < 1}
         opacity={alpha}
       />
@@ -285,6 +310,17 @@ export function Sheet({
           </group>
         );
       })}
+      {model.rings && (
+        <group ref={rings} visible={false}>
+          {Array.from({ length: model.rings.count }, (_, i) => (
+            <mesh key={i} castShadow>
+              {/* Jari-jarinya 1 dan tebalnya pecahan itu; besarnya diatur lewat skala. */}
+              <torusGeometry args={[1, model.rings!.tube, 6, 28]} />
+              <meshLambertMaterial color="#c9ced3" />
+            </mesh>
+          ))}
+        </group>
+      )}
       {model.template === "saddle-stitch" && (
         <group ref={staples} visible={false}>
           {[-0.36, 0.36].map((y) => (
@@ -327,9 +363,10 @@ export function useSheetTextures(
     let alive = true;
     const made: Texture[] = [];
     const folder = template === "folder-tabs" && isFolderTotal(pages.length);
-    const width = folder ? 640 : pages.length > 12 ? 384 : 512;
+    const width = template === "stitch-card" ? 1000 : folder ? 640 : pages.length > 12 ? 384 : 512;
     // Folder Tab: hanya halaman yang terlihat di simulator, supaya hurufnya boleh lebih tajam.
-    const shown = folder
+    const calendar = isCalendar(template);
+    const shown = folder || calendar
       ? new Set(createFoldModel(template, aspect, pages.length).panels.flatMap((p) => [p.front.page, p.back.page]))
       : null;
     (async () => {
@@ -338,7 +375,9 @@ export function useSheetTextures(
         ...pages.map(async (source, i) => {
           if (shown && !shown.has(i + 1)) return;
           const wide = folder && isWidePage(i, pages.length);
-          const texture = await pageTexture(source, wide ? aspect * (1 + TAB_DEPTH) : aspect, width);
+          const size = calendar ? pageSizeAt(template, "A4", false, i, pages.length) : null;
+          const shape = size ? size.w / size.h : wide ? aspect * (1 + TAB_DEPTH) : aspect;
+          const texture = await pageTexture(source, shape, width);
           made.push(texture);
           map.set(i + 1, texture);
         }),
@@ -362,6 +401,20 @@ export function useSheetTextures(
           made.push(texture);
           map.set(`dinding-${i + 1}`, texture);
         });
+      }
+      if (template === "stitch-card") {
+        for (const [key, look] of [["kartu-polos", "polos"], ["kartu-lubang", "lubang"]] as const) {
+          const texture = await pageTexture(pages[0].variant?.(look) ?? pages[0], aspect, width);
+          made.push(texture);
+          map.set(key, texture);
+        }
+      }
+      if (template === "pocket-comic") {
+        for (const [key, color] of [["punggung-luar", pages[0].background], ["punggung-dalam", null]] as const) {
+          const texture = solidTexture(color ?? "#ffffff");
+          made.push(texture);
+          map.set(key, texture);
+        }
       }
       if (folder) {
         for (const [key, page] of [["punggung-luar", 0], ["punggung-dalam", 1]] as const) {
@@ -465,7 +518,7 @@ export default function FoldStage({
           shadow-bias={-0.002}
         />
         <Sheet model={model} textures={textures} t={t} spin={spin} tilt={camera.tilt} cameraZ={camera.z} />
-        <mesh position={[0, 0, desk ? -0.85 : template === "tunnel-book" ? -4.6 : -1.7]} receiveShadow>
+        <mesh position={[0, 0, desk ? -0.85 : isObject(template) ? -4.6 : -1.7]} receiveShadow>
           <planeGeometry args={[40, 40]} />
           <shadowMaterial opacity={0.3} />
         </mesh>

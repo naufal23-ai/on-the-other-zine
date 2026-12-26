@@ -8,7 +8,7 @@ Sumber kebenaran kode:
 - Imposisi cetak: `src/lib/imposition.ts` (`imposeTunnel`)
 - Simulator 3D: `src/lib/fold.ts` (`tunnelModel`, `poseTunnel`)
 - Pembaca di rak: `src/components/FoldReader.tsx`
-- Sampul di rak: `src/lib/publish.ts` (`drawTunnel`)
+- Sampul di rak: `src/lib/publish.ts` (`drawLayers`)
 - Contoh bawaan: `src/lib/starter.ts` (`tunnelDraft`), gambar `public/art/terowongan-1.svg` sampai `terowongan-6.svg`
 - Tes: `tests/tunnel-book.test.ts`
 

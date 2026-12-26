@@ -2,8 +2,8 @@
 
 import { Trash2 } from "lucide-react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
-import { useMemo, useState } from "react";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import { Suspense, useMemo, useState } from "react";
 import { PageCanvas } from "@/components/PageCanvas";
 import { SheetPreview } from "@/components/SheetPreview";
 import { pageSizeMm } from "@/lib/imposition";
@@ -11,8 +11,12 @@ import { formatDate } from "@/lib/format";
 import { zinePageSource } from "@/lib/render/page";
 import { createProject } from "@/lib/starter";
 import { useZineStore } from "@/lib/store";
-import { TEMPLATE_LIST, ZINE_TEMPLATES, describeJob } from "@/lib/templates";
-import type { TemplateSpec, ZineProject } from "@/types/zine";
+import { TEMPLATE_CATEGORIES, TEMPLATE_LIST, ZINE_TEMPLATES, describeJob } from "@/lib/templates";
+import type { TemplateCategory, TemplateSpec, ZineProject } from "@/types/zine";
+
+const chip =
+  "tombol min-h-11 px-3.5 ring-1 ring-current/40 aria-pressed:bg-kasir aria-pressed:text-pekat aria-pressed:ring-kasir";
+const CATEGORIES = Object.keys(TEMPLATE_CATEGORIES) as TemplateCategory[];
 
 function TemplateRow({ template }: { template: TemplateSpec }) {
   const router = useRouter();
@@ -119,6 +123,59 @@ function DraftCard({ draft }: { draft: ZineProject }) {
   );
 }
 
+function TemplateList({
+  category,
+  onPick,
+}: {
+  category: TemplateCategory | null;
+  onPick?: (next: TemplateCategory | null) => void;
+}) {
+  const shown = TEMPLATE_LIST.filter((t) => !category || t.category === category);
+  return (
+    <>
+      <div role="group" aria-label="Jenis template" className="mt-8 mb-10 flex flex-wrap gap-2">
+        <button type="button" aria-pressed={!category} onClick={() => onPick?.(null)} className={chip}>
+          Semua
+        </button>
+        {CATEGORIES.map((c) => (
+          <button key={c} type="button" aria-pressed={category === c} onClick={() => onPick?.(c)} className={chip}>
+            {TEMPLATE_CATEGORIES[c]}
+          </button>
+        ))}
+      </div>
+      {shown.length === 0 ? (
+        <div className="border-t border-white/30 py-14">
+          <p className="judul text-4xl">Belum ada template di sini.</p>
+          <p className="mt-3 max-w-[34rem] text-white/90">
+            Merch yang sudah jadi, seperti stiker, totebag, atau pin, bisa langsung kamu gelar di Lapak.
+          </p>
+          <Link href="/upload" className="tombol tombol-utama mt-5">
+            Gelar merch
+          </Link>
+        </div>
+      ) : (
+        <ul>
+          {shown.map((template) => (
+            <TemplateRow key={template.id} template={template} />
+          ))}
+        </ul>
+      )}
+    </>
+  );
+}
+
+function FilteredTemplates() {
+  const router = useRouter();
+  const pathname = usePathname();
+  const asked = useSearchParams().get("jenis") as TemplateCategory | null;
+  return (
+    <TemplateList
+      category={asked && CATEGORIES.includes(asked) ? asked : null}
+      onPick={(next) => router.replace(next ? `${pathname}?jenis=${next}` : pathname, { scroll: false })}
+    />
+  );
+}
+
 export function TemplatePicker() {
   const { drafts } = useZineStore();
   return (
@@ -136,14 +193,13 @@ export function TemplatePicker() {
       <section className="alas-potong text-white">
         <div className="lebar py-14 lg:py-16">
           <h1 className="judul text-5xl sm:text-7xl">Pilih lipatannya.</h1>
-          <p className="mt-4 mb-10 max-w-[38rem] text-lg text-white/90">
+          <p className="mt-4 max-w-[38rem] text-lg text-white/90">
             Yang kamu lihat ini lembar cetaknya. Halaman yang terbalik memang harus terbalik.
           </p>
-          <ul>
-            {TEMPLATE_LIST.map((template) => (
-              <TemplateRow key={template.id} template={template} />
-            ))}
-          </ul>
+          {/* HTML awalnya memuat semua template; penyaringnya menyusul dari alamat. */}
+          <Suspense fallback={<TemplateList category={null} />}>
+            <FilteredTemplates />
+          </Suspense>
         </div>
       </section>
     </>

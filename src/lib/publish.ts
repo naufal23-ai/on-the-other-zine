@@ -2,23 +2,28 @@ import type { CatalogPage, ZinePage, ZineProject } from "@/types/zine";
 import { pageSizeAt, posterSizeMm } from "@/lib/imposition";
 import { context2d, createCanvas } from "@/lib/render/images";
 import { NO_BLEED, zinePageSource } from "@/lib/render/page";
-import { TUNNEL_LAYERS, tunnelHole } from "@/lib/tunnel";
-import { hasPosterPage } from "@/lib/templates";
+import { DIORAMA_CARDS } from "@/lib/diorama";
+import { pageHole } from "@/lib/page-shape";
+import { fixedPageCount, hasPosterPage } from "@/lib/templates";
+import { GUIDE_PAGE } from "@/lib/stitch";
 
 /**
- * Zine Terowongan: lapis di belakang digambar menembus lubang bingkainya, makin
- * jauh makin kecil, supaya sampul di rak tampak seperti saat diintip.
+ * Zine Terowongan dan Kalender Diorama: lapis di belakang digambar menembus
+ * lubang di depannya, supaya sampul di rak tampak seperti benda jadinya. Di
+ * terowongan yang jauh makin kecil; kartu diorama rapat, jadi ukurannya sama.
  */
-async function drawTunnel(canvas: HTMLCanvasElement, pages: ZinePage[]) {
+async function drawLayers(canvas: HTMLCanvasElement, { templateId, pages }: ZineProject) {
   const { width: w, height: h } = canvas;
   const ctx = context2d(canvas);
-  for (let i = pages.length - 1; i >= 0; i--) {
+  const shrink = templateId === "tunnel-book" ? 0.035 : 0;
+  const last = (templateId === "tunnel-book" ? pages.length : DIORAMA_CARDS) - 1;
+  for (let i = last; i >= 0; i--) {
     const source = zinePageSource(pages[i]);
     await source.prepare();
     const layer = createCanvas(w, h);
     const pen = context2d(layer);
     source.draw(pen, w, h, NO_BLEED);
-    const hole = tunnelHole(i);
+    const hole = pageHole(templateId, i);
     if (hole) {
       pen.globalCompositeOperation = "destination-out";
       pen.beginPath();
@@ -27,10 +32,10 @@ async function drawTunnel(canvas: HTMLCanvasElement, pages: ZinePage[]) {
       );
       pen.fill();
     }
-    const scale = 1 - i * 0.035;
+    const scale = 1 - i * shrink;
     ctx.save();
     ctx.shadowColor = "rgba(22,21,19,0.45)";
-    ctx.shadowBlur = i === pages.length - 1 ? 0 : w * 0.012;
+    ctx.shadowBlur = i === last ? 0 : w * 0.012;
     ctx.translate(w / 2, h / 2);
     ctx.scale(scale, scale);
     ctx.drawImage(layer, -w / 2, -h / 2);
@@ -42,12 +47,12 @@ async function snapshot(
   page: ZinePage,
   aspect: number,
   width: number,
-  tunnel?: ZinePage[]
+  layered?: ZineProject
 ): Promise<CatalogPage> {
   const source = zinePageSource(page);
   await source.prepare();
   const canvas = createCanvas(width, width / aspect);
-  if (tunnel) await drawTunnel(canvas, tunnel);
+  if (layered) await drawLayers(canvas, layered);
   else source.draw(context2d(canvas), canvas.width, canvas.height, NO_BLEED);
   return {
     id: page.id,
@@ -60,16 +65,20 @@ async function snapshot(
   };
 }
 
+/** Halaman yang dipasang. Pola tusuk Kartu Sulam tidak ikut: itu untuk pembuatnya. */
+export const publishedPages = ({ templateId, pages }: ZineProject) =>
+  templateId === "stitch-card" ? pages.slice(0, GUIDE_PAGE) : pages;
+
 /** Halaman Zine Maker difoto jadi gambar untuk dipasang di rak. */
 export async function snapshotProject(project: ZineProject): Promise<CatalogPage[]> {
   const { templateId, paperSize, includeBleedMarks } = project;
   const pages: CatalogPage[] = [];
-  for (const [i, page] of project.pages.entries()) {
+  for (const [i, page] of publishedPages(project).entries()) {
     const size = pageSizeAt(templateId, paperSize, includeBleedMarks, i, project.pages.length);
     const wide = size.w / size.h > 1.5;
-    const tunnel =
-      templateId === "tunnel-book" && i === 0 && project.pages.length === TUNNEL_LAYERS ? project.pages : undefined;
-    pages.push(await snapshot(page, size.w / size.h, wide ? 1600 : 1100, tunnel));
+    const layered =
+      i === 0 && pageHole(templateId, 0) && project.pages.length === fixedPageCount(templateId) ? project : undefined;
+    pages.push(await snapshot(page, size.w / size.h, wide ? 1600 : 1100, layered));
   }
   if (hasPosterPage(templateId)) {
     const poster = posterSizeMm(paperSize, includeBleedMarks, templateId);

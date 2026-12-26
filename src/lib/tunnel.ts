@@ -126,7 +126,11 @@ export function tunnelHole(index: number): Pt[] | null {
 /** Halaman berlubang sebagai nilai `clip-path` CSS. */
 export function holeClip(index: number): string | undefined {
   const hole = tunnelHole(index);
-  if (!hole) return undefined;
+  return hole ? punchedClip(hole) : undefined;
+}
+
+/** Halaman utuh dikurangi satu lubang, sebagai nilai `clip-path`. */
+export function punchedClip(hole: Pt[]): string {
   const path: Pt[] = [[0, 0], [100, 0], [100, 100], [0, 100], [0, 0], ...hole, hole[0], [0, 0]];
   return `polygon(evenodd, ${path.map(([x, y]) => `${x.toFixed(3)}% ${y.toFixed(3)}%`).join(", ")})`;
 }

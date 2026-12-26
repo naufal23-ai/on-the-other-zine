@@ -15,6 +15,9 @@ import {
   type Vec3,
 } from "./fold.ts";
 import { TUNNEL_ASPECT, TUNNEL_LAYERS, WALL } from "./tunnel.ts";
+import { deskTutorial, dioramaTutorial, ringTutorial } from "./tutorial-calendars.ts";
+import { pocketTutorial } from "./tutorial-pocket.ts";
+import { stitchTutorial } from "./tutorial-stitch.ts";
 
 export type Mark = "lembah" | "gunung" | "tekan" | "arah" | "potong";
 
@@ -412,5 +415,10 @@ function tunnelTutorial(): Tutorial {
 export function tutorialFor(template: ZineTemplateId): Tutorial | null {
   if (template === "flexagon") return flexTutorial();
   if (template === "tunnel-book") return tunnelTutorial();
+  if (template === "desk-calendar") return deskTutorial();
+  if (template === "ring-calendar") return ringTutorial();
+  if (template === "diorama-calendar") return dioramaTutorial();
+  if (template === "pocket-comic") return pocketTutorial();
+  if (template === "stitch-card") return stitchTutorial();
   return null;
 }

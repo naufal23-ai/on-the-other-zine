@@ -50,7 +50,7 @@ export function drawCell(
     ctx.fillStyle = source.background ?? "#ffffff";
     ctx.fillRect(-spill, -spill, w + spill * 2, h + spill * 2);
   } else {
-    source.draw(ctx, w, h, { top: spill, right: spill, bottom: spill, left: spill });
+    (cell.bare ? (source.variant?.("polos") ?? source) : source).draw(ctx, w, h, { top: spill, right: spill, bottom: spill, left: spill });
   }
   ctx.restore();
 }
@@ -87,7 +87,7 @@ export function drawNotes(ctx: CanvasRenderingContext2D, side: SheetSide, k: num
   }
 }
 
-/** Sisi yang tidak bisa dicetak per kotak halaman karena ada potongan. */
+/** Sisi yang tidak bisa dicetak per kotak halaman: ada potongan, atau halamannya digambar lain. */
 export function needsComposite(side: SheetSide): boolean {
-  return side.cells.some((c) => c.clip || c.backgroundOnly);
+  return side.cells.some((c) => c.clip || c.backgroundOnly || c.bare);
 }

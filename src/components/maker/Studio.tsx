@@ -2,7 +2,9 @@
 
 import {
   ArrowLeft,
+  CalendarDays,
   ImagePlus,
+  Grid3x3,
   MousePointer2,
   Pencil,
   Printer,
@@ -17,13 +19,18 @@ import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Dialog } from "@/components/Dialog";
 import { FoldDemo } from "@/components/FoldDemo";
+import { MONTHS, changeYear, defaultYear, isCalendar, projectYear } from "@/lib/calendar";
+import { deskGuides } from "@/lib/desk";
+import { dioramaGuides } from "@/lib/diorama";
+import { pageClip, pageInsets } from "@/lib/page-shape";
+import { ringGuides } from "@/lib/ring";
 import { PageCanvas } from "@/components/PageCanvas";
 import { pageSizeAt, posterSizeMm } from "@/lib/imposition";
 import { importImage } from "@/lib/import-files";
 import { ensureFonts } from "@/lib/render/fonts";
 import { zinePageSource } from "@/lib/render/page";
 import { STICKERS } from "@/lib/render/stickers";
-import { HEXAGON, flexGuides } from "@/lib/flexagon";
+import { flexGuides } from "@/lib/flexagon";
 import {
   FOLDER_SECTION_PAGES,
   edgeInsets,
@@ -35,6 +42,19 @@ import {
   resizeFolderPages,
   sectionPageCount,
 } from "@/lib/folder";
+import { POCKET_PAGE_COUNTS, foldCount, resizePocketPages } from "@/lib/pocket";
+import {
+  STITCH_CELLS,
+  STITCH_EDGE,
+  freeSpot,
+  isStitch,
+  originOf,
+  paintCells,
+  placeRows,
+  syncGuide,
+  type Cell,
+} from "@/lib/stitch";
+import { THREAD } from "@/lib/starter-stitch";
 import { blankPage, newId, normalizeProject } from "@/lib/starter";
 import { useZineStore } from "@/lib/store";
 import {
@@ -44,16 +64,20 @@ import {
   hasPosterPage,
   pageLabel,
 } from "@/lib/templates";
-import { holeClip, tunnelGuides } from "@/lib/tunnel";
+import { tunnelGuides } from "@/lib/tunnel";
 import { tulipGuides } from "@/lib/tulip";
-import { twistGuides } from "@/lib/twist";
-import type { CanvasElement, StickerKind, ZinePage, ZineProject } from "@/types/zine";
+import { twistGuides, type EditorGuide } from "@/lib/twist";
+import type { CanvasElement, StickerKind, StitchFontId, ZinePage, ZineProject } from "@/types/zine";
 import { ElementInspector, PageInspector, Swatches, describeElement } from "./Inspector";
 import { PrintPanel } from "./PrintPanel";
 import { PublishPanel } from "./PublishPanel";
 import { Stage, type Pen } from "./Stage";
 import { StickerThumb } from "./StickerThumb";
+import { MotifPanel } from "./StitchPanel";
 import { getPage, restack, topZ, useProject, withElement, withPage } from "./useProject";
+
+/** Nama sulaman yang digambar sendiri dengan alat Jarum. */
+const FREEHAND = "Gambar bebas";
 
 type Panel = "lipat" | "cetak" | "pasang" | null;
 
@@ -101,13 +125,20 @@ function Thumb({
 
 export function Studio({ initial }: { initial: ZineProject }) {
   const start = useMemo(() => normalizeProject(initial), [initial]);
-  const { project, change, undo, redo, canUndo, canRedo } = useProject(start);
+  const { project, change: commit, undo, redo, canUndo, canRedo } = useProject(start);
+  // Pola tusuk Kartu Sulam selalu mengikuti kartunya, apa pun yang diubah.
+  const change = useCallback<typeof commit>((mutate, key) => commit((p) => syncGuide(mutate(p)), key), [commit]);
   const { saveDraft, saveDraftToAccount, user } = useZineStore();
   const [pageIndex, setPageIndex] = useState(0);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [editingId, setEditingId] = useState<string | null>(null);
-  const [tool, setTool] = useState<"pilih" | "coret" | "stiker">("pilih");
+  const [tool, setTool] = useState<"pilih" | "coret" | "stiker" | "motif" | "jarum">("pilih");
   const [pen, setPen] = useState<Pen>({ color: "#161513", width: 5 });
+  const [thread, setThread] = useState(THREAD.merah);
+  /** "Mulai gambar baru": goresan berikutnya jadi sulaman tersendiri. */
+  const [startNew, setStartNew] = useState(false);
+  /** Satu tarikan jarum selalu mengubah satu sulaman, walau layar belum sempat digambar ulang. */
+  const stroke = useRef({ key: "", id: "" });
   const [panel, setPanel] = useState<Panel>(null);
   const [save, setSave] = useState<"tersimpan" | "menyimpan" | "gagal">("tersimpan");
   const [notice, setNotice] = useState("");
@@ -116,6 +147,8 @@ export function Studio({ initial }: { initial: ZineProject }) {
 
   const template = ZINE_TEMPLATES[project.templateId];
   const hasPoster = hasPosterPage(project.templateId);
+  const isMerch = template.category === "merch";
+  const shelfLabel = isMerch ? "Gelar di lapak" : "Pasang di rak";
   const lastIndex = project.pages.length - 1 + (hasPoster ? 1 : 0);
   const index = Math.min(pageIndex, lastIndex);
   const isPoster = index >= project.pages.length;
@@ -150,14 +183,24 @@ export function Studio({ initial }: { initial: ZineProject }) {
     if (isFolder) return folderGuides(index, total);
     if (project.templateId === "flexagon") return flexGuides();
     if (project.templateId === "tunnel-book") return tunnelGuides(index);
+    if (project.templateId === "desk-calendar") return deskGuides(index);
+    if (project.templateId === "ring-calendar") return ringGuides();
+    if (project.templateId === "diorama-calendar") return dioramaGuides(index);
+    if (project.templateId === "stitch-card" && index === 0) {
+      // Batas lubang terluar.
+      const [a, b] = [(STITCH_EDGE / STITCH_CELLS) * 100, 100 - (STITCH_EDGE / STITCH_CELLS) * 100];
+      return [{ points: [[a, a], [b, a], [b, b], [a, b]], closed: true, style: "sambungan" }] as EditorGuide[];
+    }
     return undefined;
   }, [project.templateId, isPoster, index, isFolder, total]);
   /** Halaman yang tidak persegi tampil dalam bentuk jadinya: bertab, segi enam, atau berlubang. */
-  const clipAt = (i: number) => {
-    if (project.templateId === "flexagon") return outlineClip(HEXAGON);
-    if (project.templateId === "tunnel-book") return holeClip(i);
-    return isFolder && i < total ? outlineClip(pageOutline(i, total)) : undefined;
-  };
+  const clipAt = (i: number) =>
+    isFolder && i < total ? outlineClip(pageOutline(i, total)) : pageClip(project.templateId, i);
+  const insets = useMemo(
+    () => ({ left: 0, right: 0, ...(isFolder ? edgeInsets(index, total) : {}), ...pageInsets(project.templateId, index) }),
+    [isFolder, index, total, project.templateId]
+  );
+  const calendarYear = isCalendar(project.templateId) ? (projectYear(project.pages) ?? defaultYear()) : null;
   const selected = page.elements.find((el) => el.id === selectedId) ?? null;
 
   useEffect(() => {
@@ -252,6 +295,77 @@ export function Studio({ initial }: { initial: ZineProject }) {
       weight: page.elements.some((el) => el.type === "text") ? "normal" : "bold",
     });
     setEditingId(id);
+  };
+
+  /** Kotak tanggal baru memakai bulan dari nama halamannya, bila ada. */
+  const addCalendar = () => {
+    const named = MONTHS.findIndex((name) => page.label.includes(name));
+    add({
+      id: newId("tanggal"),
+      type: "calendar",
+      year: calendarYear ?? defaultYear(),
+      month: named + 1 || new Date().getMonth() + 1,
+      x: 10,
+      y: 58,
+      width: 80,
+      height: 32,
+      rotation: 0,
+      zIndex: 1,
+      font: "grotesk",
+      color: "#161513",
+      accent: "#d93a22",
+      showNames: true,
+      marked: [],
+    });
+  };
+
+  const isCard = project.templateId === "stitch-card";
+  /** Sulaman hanya ada di halaman kartu; alatnya membawa ke sana. */
+  const pickStitchTool = (next: "motif" | "jarum") => {
+    if (index !== 0) goTo(0);
+    setEditingId(null);
+    setStartNew(false);
+    setTool(tool === next && index === 0 ? "pilih" : next);
+  };
+  const addStitch = (rows: string[], extra: { label: string; text?: string; font?: StitchFontId }) => {
+    add({
+      id: newId("sulam"),
+      type: "stitch",
+      ...freeSpot(rows, page.elements),
+      rotation: 0,
+      zIndex: 1,
+      color: thread,
+      accent: thread === THREAD.kuning ? THREAD.merah : THREAD.kuning,
+      ...extra,
+    });
+  };
+  /** Alat Jarum mengubah sulaman yang dipilih, atau gambar bebas terakhir. */
+  const needleTarget = startNew
+    ? null
+    : selected && isStitch(selected)
+      ? selected
+      : (page.elements.filter(isStitch).findLast((el) => el.label === FREEHAND) ?? null);
+  const paint = (cells: Cell[], erase: boolean, key: string) => {
+    if (stroke.current.key !== key) stroke.current = { key, id: needleTarget?.id ?? newId("sulam") };
+    const { id } = stroke.current;
+    // Tidak menusuk terlalu dekat ke tepi; membuang silang boleh di mana saja.
+    const inside = (v: number) => v >= STITCH_EDGE && v < STITCH_CELLS - STITCH_EDGE;
+    if (!erase) cells = cells.filter(([c, r]) => inside(c) && inside(r));
+    if (!cells.length) return;
+    editPage((p) => {
+      const el = p.elements.filter(isStitch).find((e) => e.id === id) ?? null;
+      const next = paintCells(el, cells, erase ? "." : "#");
+      if (!el) {
+        if (!next) return p;
+        const fresh = { id, type: "stitch" as const, ...next, rotation: 0, zIndex: topZ(p), color: thread, accent: THREAD.kuning, label: FREEHAND };
+        return { ...p, elements: [...p.elements, fresh] };
+      }
+      if (!next) return { ...p, elements: p.elements.filter((e) => e.id !== id) };
+      // Tulisan yang kotaknya diubah sendiri jadi gambar biasa.
+      return withElement(p, id, (e) => ({ ...e, ...next, text: undefined, font: undefined }) as CanvasElement);
+    }, key);
+    setSelectedId(id);
+    setStartNew(false);
   };
 
   const addSticker = (kind: StickerKind) => {
@@ -352,7 +466,12 @@ export function Studio({ initial }: { initial: ZineProject }) {
       ArrowDown: [0, step],
     };
     const move = moves[e.key];
-    if (move) {
+    if (move && isStitch(selected)) {
+      e.preventDefault();
+      const [c, r] = originOf(selected);
+      const { x, y } = placeRows(selected.rows, [c + Math.sign(move[0]), r + Math.sign(move[1])]);
+      patchElement(selected.id, { x, y }, "panah");
+    } else if (move) {
       e.preventDefault();
       patchElement(selected.id, { x: selected.x + move[0], y: selected.y + move[1] }, "panah");
     } else if (e.key === "Delete" || e.key === "Backspace") {
@@ -407,9 +526,28 @@ export function Studio({ initial }: { initial: ZineProject }) {
     goTo(0);
   };
 
+  const resizePocket = (count: number) => {
+    change((p) => ({
+      ...p,
+      pages: resizePocketPages(p.pages, count, () => blankPage(2, p.templateId, count)).map((pg, i) => ({
+        ...pg,
+        label: pageLabel(p.templateId, i, count),
+      })),
+    }));
+    goTo(Math.min(index, count - 1));
+  };
+
   const pageCount =
     project.templateId === "saddle-stitch"
       ? { value: total, options: BOOKLET_PAGE_COUNTS, onChange: resizeBooklet }
+      : project.templateId === "pocket-comic"
+        ? {
+            value: total,
+            options: POCKET_PAGE_COUNTS,
+            onChange: resizePocket,
+            describe: (n: number) => `${n - 4} halaman isi, ${foldCount(n)} lembar lipat`,
+            note: "Halaman ditambah atau dibuang di akhir isi. Keempat halaman sampulnya tetap, dan lebar punggungnya ikut berubah.",
+          }
       : isFolder
         ? {
             value: sectionPageCount(total),
@@ -440,6 +578,19 @@ export function Studio({ initial }: { initial: ZineProject }) {
       onMove={swapPage}
       onClear={() => editPage((p) => ({ ...p, elements: [] }))}
       onSelect={setSelectedId}
+      stitchable={isCard && index === 0}
+      year={
+        calendarYear === null
+          ? undefined
+          : {
+              value: calendarYear,
+              options: Array.from(
+                { length: 4 },
+                (_, i) => Math.min(calendarYear, new Date().getFullYear()) + i
+              ),
+              onChange: (year) => change((p) => ({ ...p, pages: changeYear(p.pages, year) })),
+            }
+      }
       pageCount={pageCount}
     />
   );
@@ -452,31 +603,50 @@ export function Studio({ initial }: { initial: ZineProject }) {
       <button type="button" aria-pressed={tool === "pilih"} onClick={() => setTool("pilih")} className={toolButton}>
         <MousePointer2 className="size-5" /> Pilih
       </button>
+      {isCard && (
+        <>
+          <button type="button" aria-pressed={tool === "motif"} onClick={() => pickStitchTool("motif")} className={toolButton}>
+            <Grid3x3 className="size-5" /> Motif
+          </button>
+          <button type="button" aria-pressed={tool === "jarum"} onClick={() => pickStitchTool("jarum")} className={toolButton}>
+            <X className="size-5" /> Jarum
+          </button>
+        </>
+      )}
       <button type="button" onClick={addText} className={toolButton}>
         <Type className="size-5" /> Teks
       </button>
       <button type="button" onClick={() => fileInput.current?.click()} className={toolButton}>
         <ImagePlus className="size-5" /> Foto
       </button>
-      <button
-        type="button"
-        aria-pressed={tool === "stiker"}
-        onClick={() => setTool(tool === "stiker" ? "pilih" : "stiker")}
-        className={toolButton}
-      >
-        <Sticker className="size-5" /> Stiker
-      </button>
-      <button
-        type="button"
-        aria-pressed={tool === "coret"}
-        onClick={() => {
-          setSelectedId(null);
-          setTool(tool === "coret" ? "pilih" : "coret");
-        }}
-        className={toolButton}
-      >
-        <Pencil className="size-5" /> Coret
-      </button>
+      {calendarYear !== null && (
+        <button type="button" onClick={addCalendar} className={toolButton}>
+          <CalendarDays className="size-5" /> Tanggal
+        </button>
+      )}
+      {!isCard && (
+        <button
+          type="button"
+          aria-pressed={tool === "stiker"}
+          onClick={() => setTool(tool === "stiker" ? "pilih" : "stiker")}
+          className={toolButton}
+        >
+          <Sticker className="size-5" /> Stiker
+        </button>
+      )}
+      {!isCard && (
+        <button
+          type="button"
+          aria-pressed={tool === "coret"}
+          onClick={() => {
+            setSelectedId(null);
+            setTool(tool === "coret" ? "pilih" : "coret");
+          }}
+          className={toolButton}
+        >
+          <Pencil className="size-5" /> Coret
+        </button>
+      )}
     </>
   );
 
@@ -525,11 +695,11 @@ export function Studio({ initial }: { initial: ZineProject }) {
           </button>
         )}
         <button type="button" onClick={() => setPanel("lipat")} className="tombol tombol-garis px-3 max-sm:min-w-11 sm:px-4">
-          Lipat
+          {isMerch ? "Rakit" : "Lipat"}
         </button>
-        <button type="button" onClick={() => setPanel("pasang")} aria-label="Pasang di rak" className="tombol tombol-garis px-3 sm:px-4">
+        <button type="button" onClick={() => setPanel("pasang")} aria-label={shelfLabel} className="tombol tombol-garis px-3 sm:px-4">
           <Store className="size-5" />
-          <span className="max-lg:hidden">Pasang di rak</span>
+          <span className="max-lg:hidden">{shelfLabel}</span>
         </button>
         <button type="button" onClick={() => setPanel("cetak")} aria-label="Cetak" className="tombol tombol-utama px-3 sm:px-4">
           <Printer className="size-5" />
@@ -543,23 +713,26 @@ export function Studio({ initial }: { initial: ZineProject }) {
         </nav>
 
         <div
-          className="alas-potong relative grid min-h-0 min-w-0 grid-rows-[minmax(0,1fr)_auto]"
+          className="alas-potong relative grid min-h-0 min-w-0 grid-cols-[minmax(0,1fr)] grid-rows-[minmax(0,1fr)_auto]"
           onDragOver={(e) => e.preventDefault()}
           onDrop={(e) => {
             e.preventDefault();
             void addPhotos([...e.dataTransfer.files]);
           }}
         >
-          <div className={`min-h-0 px-10 sm:p-14 ${sheetOpen ? "py-5" : "py-12"}`}>
+          {/* Kartunya menyingkir dari panel Jarum, supaya semua kotaknya bisa disulam. */}
+          <div className={`min-h-0 px-10 ${isCard && tool === "jarum" ? "pt-40 pb-5 lg:p-14 lg:pl-68" : `sm:p-14 ${sheetOpen ? "py-5" : "py-12"}`}`}>
             <Stage
               page={page}
               sizeMm={size}
               guides={guides}
               clip={clipAt(index)}
-              insets={isFolder ? edgeInsets(index, total) : undefined}
+              insets={insets}
               selectedId={selectedId}
               editingId={editingId}
               pen={tool === "coret" ? pen : null}
+              needle={isCard && tool === "jarum" && index === 0 ? { target: needleTarget } : null}
+              onStitch={paint}
               onSelect={setSelectedId}
               onEdit={setEditingId}
               onChange={patchElement}
@@ -596,6 +769,44 @@ export function Studio({ initial }: { initial: ZineProject }) {
                   </li>
                 ))}
               </ul>
+            </div>
+          )}
+
+          {isCard && tool === "motif" && (
+            <MotifPanel
+              color={thread}
+              accent={thread === THREAD.kuning ? THREAD.merah : THREAD.kuning}
+              onMotif={(m) => addStitch(m.rows, { label: m.name })}
+              onWord={(text, font, rows) => addStitch(rows, { label: text, text, font })}
+              onClose={() => setTool("pilih")}
+            />
+          )}
+
+          {isCard && tool === "jarum" && (
+            <div className="absolute inset-x-3 top-3 z-10 space-y-2 bg-kertas-terang p-3 shadow-angkat max-lg:[&_.label]:sr-only max-lg:[&_[role=group]]:flex-nowrap max-lg:[&_[role=group]]:overflow-x-auto max-lg:[&_[role=group]]:p-1 max-lg:[&_[role=group]>*]:shrink-0 lg:inset-x-auto lg:left-3 lg:w-60 lg:space-y-3">
+              <Swatches
+                label="Warna benang"
+                value={needleTarget?.color ?? thread}
+                onPick={(color) => {
+                  setThread(color);
+                  if (needleTarget) patchElement(needleTarget.id, { color }, "warna");
+                }}
+              />
+              <p className="text-sm text-tinta-2">
+                {needleTarget ? `Mengubah ${describeElement(needleTarget).toLowerCase()}. ` : ""}Ketuk kotak kosong untuk menyilang, ketuk silang untuk membuangnya.
+              </p>
+              {needleTarget && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSelectedId(null);
+                    setStartNew(true);
+                  }}
+                  className="text-sm font-semibold underline"
+                >
+                  Mulai gambar baru
+                </button>
+              )}
             </div>
           )}
 
@@ -678,7 +889,7 @@ export function Studio({ initial }: { initial: ZineProject }) {
         }}
       />
 
-      <Dialog open={panel === "lipat"} onClose={() => setPanel(null)} title="Coba lipat" className="max-h-[94dvh] w-[min(64rem,calc(100vw-1.5rem))]">
+      <Dialog open={panel === "lipat"} onClose={() => setPanel(null)} title={isMerch ? "Coba rakit" : "Coba lipat"} className="max-h-[94dvh] w-[min(64rem,calc(100vw-1.5rem))]">
         <div className="alas-potong p-4 text-white sm:p-7">
           <FoldDemo project={project} autoplay stageClassName="h-[min(56dvh,34rem)]" />
         </div>
@@ -703,7 +914,7 @@ export function Studio({ initial }: { initial: ZineProject }) {
         />
       </Dialog>
 
-      <Dialog open={panel === "pasang"} onClose={() => setPanel(null)} title="Pasang di rak" className="max-h-[94dvh] w-[min(44rem,calc(100vw-1.5rem))]">
+      <Dialog open={panel === "pasang"} onClose={() => setPanel(null)} title={shelfLabel} className="max-h-[94dvh] w-[min(44rem,calc(100vw-1.5rem))]">
         <PublishPanel project={project} onDone={() => setPanel(null)} />
       </Dialog>
     </div>

@@ -6,11 +6,10 @@ import { useCallback, useMemo, useRef, useState } from "react";
 import { A_SERIES } from "@/components/ItemCover";
 import { FoldReader } from "@/components/FoldReader";
 import { PageCanvas } from "@/components/PageCanvas";
-import { HEXAGON } from "@/lib/flexagon";
 import { readerStops } from "@/lib/fold";
 import { outlineClip, pageOutline } from "@/lib/folder";
 import { catalogPageSource, pageSpeech } from "@/lib/render/catalog";
-import { holeClip } from "@/lib/tunnel";
+import { pageClip } from "@/lib/page-shape";
 import type { CatalogPage, ZineTemplateId } from "@/types/zine";
 
 const FlipBook = dynamic(() => import("@/components/three/FlipBook"), { ssr: false });
@@ -38,12 +37,8 @@ export function ZineReader({
 
   const clip = folderTotal
     ? outlineClip(pageOutline(single, folderTotal))
-    : templateId === "flexagon"
-      ? outlineClip(HEXAGON)
-      : templateId === "tunnel-book"
-        ? holeClip(single)
-        : undefined;
-  /** Zine Tanpa Ujung dan Zine Terowongan tidak dibuka seperti buku. */
+    : templateId && pageClip(templateId, single);
+  /** Yang tidak dibuka seperti buku: segi enam, terowongan, dan ketiga kalender. */
   const folding = useMemo(() => (templateId ? readerStops(templateId) : null), [templateId]);
 
   const book = mode === "buku";

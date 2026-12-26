@@ -1,5 +1,5 @@
 import { sheetTextures, type TextureKey, type Vec3 } from "@/lib/fold";
-import { impose } from "@/lib/imposition";
+import { impose, pageSizeAt } from "@/lib/imposition";
 import type { Figure, Mark, Quad } from "@/lib/tutorial";
 import type { ZineTemplateId } from "@/types/zine";
 import { applyColorPass, context2d, createCanvas } from "./images";
@@ -26,7 +26,7 @@ export type Skins = Map<TextureKey, Skin>;
 export async function tutorialSkins(template: ZineTemplateId, pages: PageSource[]): Promise<Skins> {
   await Promise.all(pages.map((p) => p.prepare()));
   const skins: Skins = new Map();
-  const { geometry: g, sides, pageW, pageH } = impose(template, "A4", false, pages.length);
+  const { geometry: g, sides } = impose(template, "A4", false, pages.length);
   if (sheetTextures(template).length) {
     const k = 1800 / g.trimW;
     const canvas = createCanvas(1800, g.trimH * k);
@@ -39,8 +39,20 @@ export async function tutorialSkins(template: ZineTemplateId, pages: PageSource[
     skins.set("lembar-depan", canvas);
     return skins;
   }
+  skins.set("punggung-luar", pages[0].background ?? "#ffffff");
+  skins.set("punggung-dalam", "#ffffff");
+  if (template === "stitch-card") {
+    for (const [key, look] of [["kartu-polos", "polos"], ["kartu-lubang", "lubang"]] as const) {
+      const canvas = createCanvas(900, 900);
+      pages[0].variant?.(look).draw(context2d(canvas), 900, 900, NO_BLEED);
+      skins.set(key, canvas);
+    }
+  }
   pages.forEach((page, i) => {
-    const canvas = createCanvas(900, (900 * pageH) / pageW);
+    const { w, h } = pageSizeAt(template, "A4", false, i, pages.length);
+    // Kalender dan komik punya banyak halaman; gambarnya dikecilkan supaya hemat memori.
+    const width = pages.length > 28 ? 400 : pages.length > 12 ? 620 : 900;
+    const canvas = createCanvas(width, (width * h) / w);
     page.draw(context2d(canvas), canvas.width, canvas.height, NO_BLEED);
     skins.set(i + 1, canvas);
     skins.set(`dinding-${i + 1}`, page.background ?? "#ffffff");

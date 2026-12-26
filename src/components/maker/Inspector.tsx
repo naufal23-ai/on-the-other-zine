@@ -12,6 +12,8 @@ import {
   Trash2,
 } from "lucide-react";
 import { useId } from "react";
+import { MONTHS, holidaysComplete, parseDays } from "@/lib/calendar";
+import { StitchFields, StitchSummary } from "./StitchPanel";
 import { EDITOR_FONTS } from "@/lib/render/fonts";
 import { STICKERS } from "@/lib/render/stickers";
 import type { CanvasElement, EditorFontId, ElementFilter, ZinePage } from "@/types/zine";
@@ -255,6 +257,67 @@ export function ElementInspector({ el, onChange, onRestack, onDuplicate, onRemov
         </>
       )}
 
+      {el.type === "calendar" && (
+        <>
+          <div>
+            <label htmlFor={`${id}-bulan`} className="label">
+              Bulan
+            </label>
+            <select
+              id={`${id}-bulan`}
+              value={el.month}
+              onChange={(e) => onChange({ month: Number(e.target.value) })}
+              className="isian"
+            >
+              {MONTHS.map((name, i) => (
+                <option key={name} value={i + 1}>
+                  {name}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div>
+            <label htmlFor={`${id}-lingkar`} className="label">
+              Tanggal yang dilingkari
+            </label>
+            <input
+              id={`${id}-lingkar`}
+              // Diketik bebas, dibaca saat selesai: koma di tengah ketikan tidak boleh hilang.
+              key={el.marked.join()}
+              defaultValue={el.marked.join(", ")}
+              inputMode="numeric"
+              placeholder="Contoh: 3, 17"
+              onBlur={(e) => onChange({ marked: parseDays(e.target.value) })}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") e.currentTarget.blur();
+              }}
+              className="isian"
+            />
+            <p className="mt-1.5 text-sm text-tinta-2">Ulang tahun, tenggat, atau apa pun yang tidak boleh lewat.</p>
+          </div>
+          <div>
+            <button
+              type="button"
+              aria-pressed={el.showNames}
+              onClick={() => onChange({ showNames: !el.showNames })}
+              className={toggle}
+            >
+              Nama tanggal merah
+            </button>
+            {!holidaysComplete(el.year) && (
+              <p className="mt-1.5 text-sm text-tinta-2">
+                Untuk {el.year} baru ada tanggal merah yang tetap. Idulfitri, Nyepi, dan lainnya lingkari sendiri setelah
+                diumumkan.
+              </p>
+            )}
+          </div>
+          <Swatches label="Warna angka" value={el.color} onPick={(color) => onChange({ color }, "warna")} />
+          <Swatches label="Warna tanggal merah" value={el.accent} onPick={(accent) => onChange({ accent }, "aksen")} />
+        </>
+      )}
+
+      {el.type === "stitch" && <StitchFields key={el.id} el={el} onChange={onChange} />}
+
       {el.type === "sticker" && (
         <>
           {!["paper-clip", "coffee-ring", "scissor-guide"].includes(el.sticker) && (
@@ -282,7 +345,10 @@ export function ElementInspector({ el, onChange, onRestack, onDuplicate, onRemov
         </>
       )}
 
-      <Slider label="Putar" value={el.rotation} min={-180} max={180} unit="°" onChange={(rotation) => onChange({ rotation }, "putar")} />
+      {/* Sulaman menempel di kisi lubang, jadi tidak bisa miring. */}
+      {el.type !== "stitch" && (
+        <Slider label="Putar" value={el.rotation} min={-180} max={180} unit="°" onChange={(rotation) => onChange({ rotation }, "putar")} />
+      )}
 
       <div className="grid grid-cols-2 gap-1.5 border-t border-garis pt-5">
         <button type="button" onClick={() => onRestack(1)} className="tombol tombol-garis min-h-10 px-1.5 text-sm whitespace-nowrap">
@@ -312,6 +378,10 @@ export function describeElement(el: CanvasElement): string {
       return STICKERS[el.sticker].label;
     case "doodle":
       return "Coretan";
+    case "stitch":
+      return el.text ? `Sulaman "${el.text.replace(/\s+/g, " ")}"` : `Sulaman ${el.label.toLowerCase()}`;
+    case "calendar":
+      return `Tanggal ${MONTHS[el.month - 1]} ${el.year}`;
   }
 }
 
@@ -324,6 +394,10 @@ interface PageProps {
   onMove: (direction: 1 | -1) => void;
   onClear: () => void;
   onSelect: (id: string) => void;
+  /** Halaman yang disulam: alatnya Motif dan Jarum, bukan stiker dan coret. */
+  stitchable?: boolean;
+  /** Tahun kalender, diganti sekaligus di semua halaman. */
+  year?: { value: number; options: number[]; onChange: (year: number) => void };
   pageCount?: {
     value: number;
     options: number[];
@@ -344,10 +418,15 @@ export function PageInspector({
   onMove,
   onClear,
   onSelect,
+  stitchable,
+  year,
   pageCount,
 }: PageProps) {
   const id = useId();
-  const layers = [...page.elements].sort((a, b) => b.zIndex - a.zIndex);
+  const stitches = page.elements.filter((el) => el.type === "stitch");
+  // Titik di halaman pola disalin dari kartunya; mengubahnya di sini tidak ada gunanya.
+  const copied = stitches.some((el) => el.guide);
+  const layers = page.elements.filter((el) => !(el.type === "stitch" && el.guide)).sort((a, b) => b.zIndex - a.zIndex);
   return (
     <div className="space-y-5">
       <Swatches label="Warna halaman" value={page.backgroundColor} onPick={onBackground} />
@@ -356,7 +435,7 @@ export function PageInspector({
         <p className="label">Isi halaman</p>
         {layers.length === 0 ? (
           <p className="text-sm text-tinta-2">
-            Kosong. Tambahkan teks, foto, stiker, atau coretan dari deretan alat.
+            Kosong. Tambahkan {stitchable ? "motif, silang, teks, atau foto" : "teks, foto, stiker, atau coretan"} dari deretan alat.
           </p>
         ) : (
           <ul className="divide-y divide-garis border-y border-garis">
@@ -374,6 +453,36 @@ export function PageInspector({
           </ul>
         )}
       </div>
+
+      {copied ? (
+        <p className="text-sm text-tinta-2">
+          Titik tusuknya disalin sendiri dari halaman Kartu. Ubah motifnya di sana, polanya langsung ikut.
+        </p>
+      ) : (
+        <StitchSummary elements={stitches} />
+      )}
+
+      {year && (
+        <div>
+          <label htmlFor={`${id}-tahun`} className="label">
+            Tahun kalender
+          </label>
+          <select
+            id={`${id}-tahun`}
+            value={year.value}
+            onChange={(e) => year.onChange(Number(e.target.value))}
+            className="isian"
+          >
+            {year.options.map((n) => (
+              <option key={n}>{n}</option>
+            ))}
+          </select>
+          <p className="mt-1.5 text-sm text-tinta-2">
+            Berlaku untuk semua halaman, termasuk tulisan tahunnya.
+            {!holidaysComplete(year.value) && " Tanggal merah yang berpindah belum ada untuk tahun ini."}
+          </p>
+        </div>
+      )}
 
       {pageCount && (
         <div>

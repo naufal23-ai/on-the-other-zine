@@ -65,7 +65,7 @@ export function SheetPreview({
         ctx.stroke();
         ctx.setLineDash([]);
       };
-      if (!(side.face === "belakang" && side.cells[0].page === "poster")) {
+      if (!(side.face === "belakang" && side.cells[0]?.page === "poster")) {
         for (const line of side.lines) {
           if (!includeFoldLines && !line.plain) continue;
           if (line.kind === "lipat") {
@@ -82,6 +82,16 @@ export function SheetPreview({
         }
       }
       drawNotes(ctx, side, k);
+      for (const { x, y, r, optional } of side.holes ?? []) {
+        if (optional && !includeFoldLines) continue;
+        for (const [width, color] of [[0.9, "#ffffff"], [0.35, "#161513"]] as const) {
+          stroke(x - r * 0.45, y, x + r * 0.45, y, width, [], color);
+          stroke(x, y - r * 0.45, x, y + r * 0.45, width, [], color);
+          ctx.beginPath();
+          ctx.arc(x * k, y * k, r * k, 0, Math.PI * 2);
+          ctx.stroke();
+        }
+      }
       if (g.hasMarks) {
         const [from, to] = [g.bleed, g.bleed + 5];
         const [l, r] = side.trimEdges ?? [g.trimX, g.trimX + g.trimW];

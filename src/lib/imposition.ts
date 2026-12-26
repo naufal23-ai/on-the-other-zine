@@ -16,7 +16,34 @@ import {
   sectionPageCount,
   tabOutline,
 } from "./folder.ts";
+import {
+  DESK_BLEED_MM,
+  DESK_HOLES,
+  DESK_HOLE_MM,
+  DESK_LEAVES,
+  DESK_STAND,
+  DESK_STICKERS,
+  GLUE,
+  HOLE_RADIUS_MM,
+  NET,
+  NET_FOLDS,
+  PANEL,
+  deskLayout,
+  leafPages,
+} from "./desk.ts";
+import {
+  DIORAMA_BLEED_MM,
+  DIORAMA_STAND,
+  STAND_FOLDS,
+  STAND_NET,
+  STAND_PARTS,
+  dioramaHole,
+  dioramaLayout,
+} from "./diorama.ts";
 import { FLEX_BLEED_MM, FLEX_PIECES, STRIP_OUTLINE, TRI_H, flexLayout } from "./flexagon.ts";
+import { POCKET_BLEED_MM, foldCount, foldPages, isPocketTotal, pocketLayout, spineMm } from "./pocket.ts";
+import { GUIDE_PAGE, STITCH_BLEED_MM, stitchLayout } from "./stitch.ts";
+import { RING_BLEED_MM, RING_HOLES, RING_SHEETS, ringLayout } from "./ring.ts";
 import { TUNNEL_BLEED_MM, TUNNEL_LAYERS, tunnelHole, tunnelLayout } from "./tunnel.ts";
 import { TULIP_CREASES, TULIP_PIECES } from "./tulip.ts";
 import { TWIST_CREASES, TWIST_PIECES, type Pt } from "./twist.ts";
@@ -64,6 +91,8 @@ export interface PlacedPage {
   clipBleed?: number[];
   /** Hanya warna latar halamannya, untuk sisa kertas yang tidak terpakai. */
   backgroundOnly?: boolean;
+  /** Sulamannya tidak dicetak: kartunya memang masih polos saat keluar dari printer. */
+  bare?: boolean;
 }
 
 export interface SheetLine {
@@ -90,6 +119,15 @@ export interface SheetNote {
   rotation?: number;
 }
 
+/** Tanda lubang untuk pembolong kertas: lingkaran dengan silang di tengahnya. */
+export interface SheetHole {
+  x: number;
+  y: number;
+  r: number;
+  /** Hanya tercetak bila garis bantunya dinyalakan (dijilid spiral, tanda ini tidak perlu). */
+  optional?: boolean;
+}
+
 export interface SheetSide {
   sheet: number;
   face: "depan" | "belakang";
@@ -100,6 +138,7 @@ export interface SheetSide {
   /** Tepi potong kiri dan kanan bila lebih sempit dari area potong lembar. */
   trimEdges?: [number, number];
   notes?: SheetNote[];
+  holes?: SheetHole[];
 }
 
 export interface Imposition {
@@ -194,9 +233,50 @@ function tunnelGeometry(g: SheetGeometry): SheetGeometry {
   return { ...g, trimX: x, trimY: y, trimW: w2, trimH: h2, bleed: TUNNEL_BLEED_MM, hasMarks: false };
 }
 
+/** Kalender: kartu dan daunnya digunting satu per satu, jadi jarak dan bleed-nya juga tetap. */
+function deskGeometry(g: SheetGeometry): SheetGeometry {
+  const { x, y, w2, h2 } = deskLayout(g.paperW, g.paperH);
+  return { ...g, trimX: x, trimY: y, trimW: w2, trimH: h2, bleed: DESK_BLEED_MM, hasMarks: false };
+}
+
+function ringGeometry(g: SheetGeometry): SheetGeometry {
+  const { x, y, w2, h2 } = ringLayout(g.paperW, g.paperH);
+  return { ...g, trimX: x, trimY: y, trimW: w2, trimH: h2, bleed: RING_BLEED_MM, hasMarks: false };
+}
+
+/** Jaring dudukannya sedikit lebih tinggi dari kartu, jadi area cetaknya mengikuti jaring itu. */
+function dioramaGeometry(g: SheetGeometry): SheetGeometry {
+  const { x, w2, net, netY } = dioramaLayout(g.paperW, g.paperH);
+  return { ...g, trimX: x, trimY: netY, trimW: w2, trimH: net.h, bleed: DIORAMA_BLEED_MM, hasMarks: false };
+}
+
+/** Komik Saku: tiap lembar terlipat digunting sendiri, jadi jarak dan bleed-nya juga tetap. */
+function pocketGeometry(g: SheetGeometry): SheetGeometry {
+  const { x, y, w2, h2 } = pocketLayout(g.paperW, g.paperH);
+  return { ...g, trimX: x, trimY: y, trimW: w2, trimH: h2, bleed: POCKET_BLEED_MM, hasMarks: false };
+}
+
+/** Kartu Sulam: kartu dan polanya harus sama besar persis, jadi ukurannya tidak ikut kertas. */
+function stitchGeometry(g: SheetGeometry): SheetGeometry {
+  const { x, y, w2, h2 } = stitchLayout(g.paperW, g.paperH);
+  return { ...g, trimX: x, trimY: y, trimW: w2, trimH: h2, bleed: STITCH_BLEED_MM, hasMarks: false };
+}
+
 /** Kolom dan baris halaman per sisi lembar. */
 const GRID: Record<
-  Exclude<ZineTemplateId, "square-twist" | "tulip-fold" | "folder-tabs" | "flexagon" | "tunnel-book">,
+  Exclude<
+    ZineTemplateId,
+    | "square-twist"
+    | "tulip-fold"
+    | "folder-tabs"
+    | "flexagon"
+    | "tunnel-book"
+    | "desk-calendar"
+    | "ring-calendar"
+    | "diorama-calendar"
+    | "pocket-comic"
+    | "stitch-card"
+  >,
   { cols: number; rows: number }
 > = {
   "mini-8": { cols: 4, rows: 2 },
@@ -229,6 +309,19 @@ export function pageSizeMm(
     const { w, h } = tunnelLayout(g.paperW, g.paperH);
     return { w, h };
   }
+  if (template === "desk-calendar" || template === "ring-calendar" || template === "diorama-calendar") {
+    const layout = { "desk-calendar": deskLayout, "ring-calendar": ringLayout, "diorama-calendar": dioramaLayout }[template];
+    const { w, h } = layout(g.paperW, g.paperH);
+    return { w, h };
+  }
+  if (template === "pocket-comic") {
+    const { w, h } = pocketLayout(g.paperW, g.paperH);
+    return { w, h };
+  }
+  if (template === "stitch-card") {
+    const { size } = stitchLayout(g.paperW, g.paperH);
+    return { w: size, h: size };
+  }
   const { cols, rows } = GRID[template];
   return { w: g.trimW / cols, h: g.trimH / rows };
 }
@@ -249,7 +342,8 @@ export function posterSizeMm(
  * Ukuran halaman bernomor ke-index (mulai 0). Hampir selalu sama untuk semua
  * halaman; halaman 3 Lipat Tulip adalah bentang luar selembar penuh, dan
  * halaman folder serta lembar sampul booklet Folder Tab selebar panel folder
- * (butuh total halaman untuk tahu mana yang lebar).
+ * (butuh total halaman untuk tahu mana yang lebar). Dudukan kedua kalender
+ * meja adalah satu jaring-jaring utuh.
  */
 export function pageSizeAt(
   template: ZineTemplateId,
@@ -263,6 +357,15 @@ export function pageSizeAt(
     const g = sheetGeometry(paper, withMarks);
     const layout = folderLayout(g.trimW, g.trimH);
     return { w: layout.panel, h: layout.height };
+  }
+  if (template === "desk-calendar" && index + 1 === DESK_STAND) {
+    const g = sheetGeometry(paper, withMarks);
+    const { net } = deskLayout(g.paperW, g.paperH);
+    return { w: net.h, h: net.w };
+  }
+  if (template === "diorama-calendar" && index + 1 === DIORAMA_STAND) {
+    const g = sheetGeometry(paper, withMarks);
+    return dioramaLayout(g.paperW, g.paperH).net;
   }
   return pageSizeMm(template, paper, withMarks);
 }
@@ -826,6 +929,226 @@ function imposeTunnel(g: SheetGeometry): SheetSide[] {
   });
 }
 
+const rectangle = (x: number, y: number, w: number, h: number): Pt[] => [
+  [x, y],
+  [x + w, y],
+  [x + w, y + h],
+  [x, y + h],
+];
+
+/**
+ * Kalender Meja Spiral: empat lembar bolak-balik berisi 2 × 2 daun, lalu satu
+ * lembar dudukan. Dibalik di sisi pendek, kolom kiri dan kanan bertukar; kedua
+ * sisi daun sama-sama tegak karena tepi spiralnya sama-sama di atas.
+ */
+function imposeDesk(g: SheetGeometry): SheetSide[] {
+  const { w, h, cols, rows, net } = deskLayout(g.paperW, g.paperH);
+  const b = DESK_BLEED_MM;
+  const bleed = { top: b, right: b, bottom: b, left: b };
+  const holeAt = (x: number, y: number) => ({ x, y, r: HOLE_RADIUS_MM, optional: true });
+  const sides: SheetSide[] = [];
+  for (let s = 0; s < 4; s++) {
+    const front: SheetSide = { sheet: s + 1, face: "depan", group: "Daun", cells: [], lines: [], holes: [] };
+    const back: SheetSide = { sheet: s + 1, face: "belakang", group: "Daun", cells: [], lines: [] };
+    for (let slot = 0; slot < 4; slot++) {
+      const leaf = s * 4 + slot;
+      const [col, row] = [slot % 2, Math.floor(slot / 2)];
+      const place = (page: number, c: number): PlacedPage => ({ page, x: cols[c], y: rows[row], w, h, rotation: 0, bleed });
+      const bound = leaf < DESK_LEAVES;
+      const [recto, verso] = leafPages(leaf);
+      // Tempat yang tersisa sesudah daun ke-13 diisi stiker penanda.
+      front.cells.push(place(bound ? recto : DESK_STICKERS, col));
+      if (bound) back.cells.push(place(verso, 1 - col));
+      front.lines.push(...cutLoop(rectangle(cols[col], rows[row], w, h)));
+      // Cukup di sampul: daun lain dilubangi dengan sampul sebagai mal.
+      if (leaf === 0) {
+        front.holes!.push(...DESK_HOLES.map((f) => holeAt(cols[col] + f * w, rows[row] + DESK_HOLE_MM)));
+      }
+    }
+    sides.push(front, back);
+  }
+
+  // Jaring dudukan direbahkan: atas halamannya di kiri lembar.
+  const across = (v: number) => net.x + v * net.w;
+  const fold = (v: number): SheetLine => ({
+    kind: "lipat",
+    crease: "gunung",
+    x1: across(v),
+    y1: net.y,
+    x2: across(v),
+    y2: net.y + net.h,
+  });
+  const apex = across(PANEL / NET);
+  sides.push(
+    {
+      sheet: 5,
+      face: "depan",
+      group: "Dudukan",
+      cells: [{ page: DESK_STAND, x: net.x, y: net.y, w: net.w, h: net.h, rotation: 270, bleed }],
+      lines: [...NET_FOLDS.map(fold), ...cutLoop(rectangle(net.x, net.y, net.w, net.h))],
+      notes: [
+        { text: "LEM", x: across(1 - GLUE / 2 / NET), y: net.y + net.h / 2, size: h * 0.035, rotation: 270 },
+      ],
+      holes: DESK_HOLES.flatMap((f) => [-1, 1].map((side) => holeAt(apex + side * DESK_HOLE_MM, net.y + f * net.h))),
+    },
+    // Sisi kosong, supaya seluruh berkas tetap bisa dicetak bolak-balik sekaligus.
+    { sheet: 5, face: "belakang", group: "Dudukan", cells: [], lines: [] }
+  );
+  return sides;
+}
+
+/** Kalender Kartu Cincin: empat lembar bulan, lalu selembar sampul untuk kalkir. */
+function imposeRing(g: SheetGeometry): SheetSide[] {
+  const { w, h, y, cols } = ringLayout(g.paperW, g.paperH);
+  const b = RING_BLEED_MM;
+  const bleed = { top: b, right: b, bottom: b, left: b };
+  return RING_SHEETS.map((pages, s): SheetSide => ({
+    sheet: s + 1,
+    face: "depan",
+    group: pages[0] === 1 ? "Sampul" : "Bulan",
+    cells: pages.map((page, c) => ({ page, x: cols[c], y, w, h, rotation: 0, bleed })),
+    lines: cols.flatMap((x) => cutLoop(rectangle(x, y, w, h))),
+    holes: cols.flatMap((x) => RING_HOLES.map(([u, v]) => ({ x: x + u * w, y: y + v * h, r: HOLE_RADIUS_MM }))),
+  }));
+}
+
+/** Kalender Diorama: dua kartu berjendela per lembar; tempat terakhir untuk jaring dudukan. */
+function imposeDiorama(g: SheetGeometry): SheetSide[] {
+  const { w, h, y, cols, net, netY } = dioramaLayout(g.paperW, g.paperH);
+  const b = DIORAMA_BLEED_MM;
+  const bleed = { top: b, right: b, bottom: b, left: b };
+  return Array.from({ length: DIORAMA_STAND / 2 }, (_, s): SheetSide => {
+    const side: SheetSide = { sheet: s + 1, face: "depan", cells: [], lines: [], notes: [] };
+    cols.forEach((x, c) => {
+      const page = s * 2 + c + 1;
+      const hole = dioramaHole(page - 1);
+      if (hole) {
+        side.cells.push({ page, x, y, w, h, rotation: 0, bleed });
+        side.lines.push(...cutLoop(rectangle(x, y, w, h)));
+        side.lines.push(...cutLoop(hole.map(([px, py]): Pt => [x + (px / 100) * w, y + (py / 100) * h])));
+        return;
+      }
+      const left = x + (w - net.w) / 2;
+      side.cells.push({ page, x: left, y: netY, w: net.w, h: net.h, rotation: 0, bleed });
+      for (const { at, crease } of STAND_FOLDS) {
+        const v = netY + at * net.h;
+        side.lines.push({ kind: "lipat", crease, x1: left, y1: v, x2: left + net.w, y2: v });
+      }
+      side.lines.push(...cutLoop(rectangle(left, netY, net.w, net.h)));
+      const tab = STAND_PARTS[STAND_PARTS.length - 1].size;
+      side.notes!.push({ text: "LEM", x: left + net.w / 2, y: netY + net.h * (1 - tab / STAND_NET / 2), size: h * 0.025 });
+    });
+    return side;
+  });
+}
+
+/**
+ * Komik Saku: lembar 1 sampul dengan punggung datar, sisanya isi. Garis lipat
+ * hanya di sisi yang nanti menempel di punggung, jadi tidak terlihat di buku.
+ */
+function imposePocket(g: SheetGeometry, total: number): SheetSide[] {
+  if (!isPocketTotal(total)) throw new Error(`Komik saku butuh kelipatan 4 halaman, bukan ${total}.`);
+  const { w, h, y, across, cols } = pocketLayout(g.paperW, g.paperH);
+  const b = POCKET_BLEED_MM;
+  const left: Edges = { top: b, right: 0, bottom: b, left: b };
+  const right: Edges = { top: b, right: b, bottom: b, left: 0 };
+  const pair = (x: number, a: number, c: number, space = 0): PlacedPage[] => [
+    { page: a, x, y, w, h, rotation: 0, bleed: left },
+    { page: c, x: x + w + space, y, w, h, rotation: 0, bleed: right },
+  ];
+  const crease = (x: number, kind: "gunung" | "lembah"): SheetLine => ({
+    kind: "lipat",
+    crease: kind,
+    x1: x,
+    y1: y,
+    x2: x,
+    y2: y + h,
+  });
+
+  const spine = spineMm(total);
+  const start = (g.paperW - w * 2 - spine) / 2;
+  const sides: SheetSide[] = [
+    {
+      sheet: 1,
+      face: "depan",
+      group: "Sampul",
+      cells: [
+        // Warna sampul depan menyambung ke punggung, dilebihkan sedikit di bawah kedua sampul supaya sambungannya rapat.
+        { page: 1, x: start + w, y, w: spine, h, rotation: 0, bleed: { top: b, right: 0.5, bottom: b, left: 0.5 }, backgroundOnly: true },
+        ...pair(start, total, 1, spine),
+      ],
+      lines: cutLoop(rectangle(start, y, w * 2 + spine, h)),
+    },
+    {
+      sheet: 1,
+      face: "belakang",
+      group: "Sampul",
+      // Punggung bagian dalam dibiarkan polos: di situ lemnya.
+      cells: pair(start, 2, total - 1, spine),
+      lines: [crease(start + w, "lembah"), crease(start + w + spine, "lembah")],
+    },
+  ];
+  const folds = foldCount(total);
+  for (let s = 0; s * across < folds; s++) {
+    const front: SheetSide = { sheet: s + 2, face: "depan", group: "Isi", cells: [], lines: [] };
+    const back: SheetSide = { sheet: s + 2, face: "belakang", group: "Isi", cells: [], lines: [] };
+    for (let c = 0; c < across && s * across + c < folds; c++) {
+      const [p1, p2, p3, p4] = foldPages(s * across + c);
+      front.cells.push(...pair(cols[c], p4, p1));
+      front.lines.push(crease(cols[c] + w, "gunung"), ...cutLoop(rectangle(cols[c], y, w * 2, h)));
+      back.cells.push(...pair(cols[across - 1 - c], p2, p3));
+    }
+    sides.push(front, back);
+  }
+  return sides;
+}
+
+/** Kartu Sulam: lembar tebal berisi kartu kembar, lembar tipis berisi pola tusuk dan penutup belakang. */
+function imposeStitch(g: SheetGeometry): SheetSide[] {
+  const { size, spots } = stitchLayout(g.paperW, g.paperH);
+  const b = STITCH_BLEED_MM;
+  const bleed = { top: b, right: b, bottom: b, left: b };
+  const sheet = (n: number, group: string, pages: number[]): SheetSide => ({
+    sheet: n,
+    face: "depan",
+    group,
+    cells: spots.flatMap((row) =>
+      row.map(({ x, y }, c) => ({ page: pages[c], x, y, w: size, h: size, rotation: 0 as const, bleed, ...(pages[c] === 1 ? { bare: true } : {}) }))
+    ),
+    lines: spots.flat().flatMap(({ x, y }) => cutLoop(rectangle(x, y, size, size))),
+  });
+  return [sheet(1, "Kartu", [1, 1]), sheet(2, "Pola dan penutup", [GUIDE_PAGE + 1, 2])];
+}
+
+/** Template yang bentuknya menentukan sendiri area potongnya di lembar. */
+const OWN_GEOMETRY: Partial<Record<ZineTemplateId, (g: SheetGeometry) => SheetGeometry>> = {
+  "square-twist": squareGeometry,
+  "tulip-fold": stripGeometry,
+  flexagon: flexGeometry,
+  "tunnel-book": tunnelGeometry,
+  "desk-calendar": deskGeometry,
+  "ring-calendar": ringGeometry,
+  "diorama-calendar": dioramaGeometry,
+  "pocket-comic": pocketGeometry,
+  "stitch-card": stitchGeometry,
+};
+
+const IMPOSERS: Record<ZineTemplateId, (g: SheetGeometry, pageCount: number) => SheetSide[]> = {
+  "mini-8": imposeMini8,
+  "saddle-stitch": imposeBooklet,
+  "poster-fold": imposePosterFold,
+  "square-twist": imposeTwist,
+  "tulip-fold": imposeTulip,
+  "folder-tabs": imposeFolder,
+  flexagon: imposeFlexagon,
+  "tunnel-book": imposeTunnel,
+  "desk-calendar": imposeDesk,
+  "ring-calendar": imposeRing,
+  "diorama-calendar": imposeDiorama,
+  "pocket-comic": imposePocket,
+  "stitch-card": imposeStitch,
+};
+
 export function impose(
   template: ZineTemplateId,
   paper: PaperSizeId,
@@ -833,32 +1156,8 @@ export function impose(
   pageCount = 8
 ): Imposition {
   const sheet = sheetGeometry(paper, withMarks);
-  const geometry =
-    template === "square-twist"
-      ? squareGeometry(sheet)
-      : template === "tulip-fold"
-        ? stripGeometry(sheet)
-        : template === "flexagon"
-          ? flexGeometry(sheet)
-          : template === "tunnel-book"
-            ? tunnelGeometry(sheet)
-            : sheet;
-  const sides =
-    template === "mini-8"
-      ? imposeMini8(geometry)
-      : template === "poster-fold"
-        ? imposePosterFold(geometry)
-        : template === "square-twist"
-          ? imposeTwist(geometry)
-          : template === "tulip-fold"
-            ? imposeTulip(geometry)
-            : template === "folder-tabs"
-              ? imposeFolder(geometry, pageCount)
-              : template === "flexagon"
-                ? imposeFlexagon(geometry)
-                : template === "tunnel-book"
-                  ? imposeTunnel(geometry)
-                  : imposeBooklet(geometry, pageCount);
+  const geometry = OWN_GEOMETRY[template]?.(sheet) ?? sheet;
+  const sides = IMPOSERS[template](geometry, pageCount);
   const size = pageSizeMm(template, paper, withMarks);
   return {
     template,

@@ -1,8 +1,10 @@
 import type { CanvasElement, ZinePage } from "@/types/zine";
 import type { Edges } from "@/lib/imposition";
+import { drawCalendar } from "./calendar";
 import { ensureFonts } from "./fonts";
 import { filteredImage, getImage, loadImages } from "./images";
 import { drawSticker } from "./stickers";
+import { drawStitch, type StitchLook } from "./stitch";
 import { drawTextElement, layoutText } from "./text";
 
 /**
@@ -21,6 +23,8 @@ export interface PageSource {
   prepare: () => Promise<void>;
   /** Warna latar halaman, untuk mengisi sisa kertas. */
   background?: string;
+  /** Halaman yang sama dengan sulaman digambar lain, misalnya kartu yang belum disulam. */
+  variant?: (look: StitchLook) => PageSource;
 }
 
 export const NO_BLEED: Edges = { top: 0, right: 0, bottom: 0, left: 0 };
@@ -40,7 +44,8 @@ export function drawElement(
   ctx: CanvasRenderingContext2D,
   el: CanvasElement,
   pageW: number,
-  pageH: number
+  pageH: number,
+  look: StitchLook = "sulam"
 ) {
   const x = (el.x / 100) * pageW;
   const y = (el.y / 100) * pageH;
@@ -79,6 +84,12 @@ export function drawElement(
     case "sticker":
       drawSticker(ctx, el, w, h);
       break;
+    case "calendar":
+      drawCalendar(ctx, el, w, h);
+      break;
+    case "stitch":
+      drawStitch(ctx, el, pageW, el.guide ? "pola" : look);
+      break;
     case "doodle": {
       ctx.strokeStyle = el.color;
       ctx.lineWidth = (el.strokeWidth / 300) * pageW;
@@ -113,7 +124,8 @@ export function drawZinePage(
   w: number,
   h: number,
   bleed: Edges = NO_BLEED,
-  hiddenId?: string
+  hiddenId?: string,
+  look: StitchLook = "sulam"
 ) {
   ctx.save();
   ctx.beginPath();
@@ -123,7 +135,7 @@ export function drawZinePage(
   ctx.fillRect(-bleed.left, -bleed.top, w + bleed.left + bleed.right, h + bleed.top + bleed.bottom);
   const ordered = [...page.elements].sort((a, b) => a.zIndex - b.zIndex);
   for (const el of ordered) {
-    if (el.id !== hiddenId) drawElement(ctx, el, w, h);
+    if (el.id !== hiddenId) drawElement(ctx, el, w, h, look);
   }
   ctx.restore();
 }
@@ -136,10 +148,16 @@ export async function preparePage(page: ZinePage): Promise<void> {
   await Promise.all([ensureFonts(), loadImages(pageImages(page))]);
 }
 
+/** Satu parameter saja, supaya aman dipakai langsung di `pages.map`. */
 export function zinePageSource(page: ZinePage): PageSource {
+  return sourceWith(page, "sulam");
+}
+
+function sourceWith(page: ZinePage, look: StitchLook): PageSource {
   return {
-    draw: (ctx, w, h, bleed) => drawZinePage(ctx, page, w, h, bleed),
+    draw: (ctx, w, h, bleed) => drawZinePage(ctx, page, w, h, bleed, undefined, look),
     prepare: () => preparePage(page),
     background: page.backgroundColor,
+    variant: (other) => sourceWith(page, other),
   };
 }

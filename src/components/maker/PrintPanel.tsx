@@ -184,28 +184,30 @@ export function PrintPanel({ project, onChange, onGoToPage }: Props) {
               onChange={(includeBleedMarks) => onChange({ includeBleedMarks })}
             />
           )}
-          <Check
-            label="Garis lipat tercetak"
-            note={
-              cutsOwnShape(project.templateId)
-                ? "Garis lipat ikut tercetak tipis. Garis guntingnya selalu tercetak."
-                : template.needsCut
-                  ? "Garis lipat putus-putus dan garis gunting ikut tercetak tipis."
-                  : "Garis lipat putus-putus ikut tercetak tipis."
-            }
-            checked={project.includeFoldLines}
-            onChange={(includeFoldLines) => onChange({ includeFoldLines })}
-          />
+          {plan.sides.some((s) => s.lines.some((line) => line.kind === "lipat")) && (
+            <Check
+              label="Garis lipat tercetak"
+              note={
+                cutsOwnShape(project.templateId)
+                  ? "Garis lipat ikut tercetak tipis. Garis guntingnya selalu tercetak."
+                  : template.needsCut
+                    ? "Garis lipat putus-putus dan garis gunting ikut tercetak tipis."
+                    : "Garis lipat putus-putus ikut tercetak tipis."
+              }
+              checked={project.includeFoldLines}
+              onChange={(includeFoldLines) => onChange({ includeFoldLines })}
+            />
+          )}
           <Check
             label="Kartu instruksi tukang cetak"
-            note="Dua halaman pertama: ukuran, sisi balik, skala, dan cara melipat."
+            note={`Dua halaman pertama: ukuran, sisi balik, skala, dan cara ${template.category === "zine" ? "melipat" : "merakit"}.`}
             checked={project.includeOperatorSheet}
             onChange={(includeOperatorSheet) => onChange({ includeOperatorSheet })}
           />
           {hasTutorial(project.templateId) && (
             <Check
               label="Tutorial merakit bergambar"
-              note="Tiga halaman terakhir, untukmu dan pembacamu: tiap langkah dengan gambar halamanmu sendiri."
+              note="Di akhir PDF, untukmu dan pembacamu: tiap langkah dengan gambar halamanmu sendiri."
               checked={project.includeTutorial ?? true}
               onChange={(includeTutorial) => onChange({ includeTutorial })}
             />
@@ -237,7 +239,7 @@ export function PrintPanel({ project, onChange, onGoToPage }: Props) {
         <dl className="mt-4 grid grid-cols-2 gap-x-6 gap-y-3 text-sm sm:grid-cols-4">
           {[
             ["Sisi", info.sides],
-            [template.copies ? "Sekali cetak" : "Untuk 1 zine", info.paper],
+            [template.copies ? "Sekali cetak" : template.category === "zine" ? "Untuk 1 zine" : "Untuk 1 set", info.paper],
             ["Ukuran jadi", info.finished],
             ...(info.poster ? [["Dibuka penuh", info.poster]] : []),
           ].map(([label, value]) => (

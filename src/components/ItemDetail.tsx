@@ -14,6 +14,7 @@ import { buildPrintPdf, buildReadingPdf, downloadPdf, printFileName, printHint }
 import { catalogPageSource, readablePages } from "@/lib/render/catalog";
 import { useZineStore } from "@/lib/store";
 import { isFolderTotal } from "@/lib/folder";
+import { isPocketTotal } from "@/lib/pocket";
 import { ZINE_TEMPLATES, fixedPageCount, hasPosterPage } from "@/lib/templates";
 import type { CatalogItem } from "@/types/zine";
 
@@ -158,7 +159,7 @@ function HiddenNotice({ item }: { item: CatalogItem }) {
 function Facts({ item }: { item: CatalogItem }) {
   const rows = [
     ["Jenis", KIND_LABELS[item.kind]],
-    ["Lipatan", item.templateId && ZINE_TEMPLATES[item.templateId].name],
+    [item.kind === "merch" ? "Template" : "Lipatan", item.templateId && ZINE_TEMPLATES[item.templateId].name],
     ["Bahan", item.paperSpec],
     ["Edisi", item.editionNote],
     ["Kondisi", item.condition],
@@ -239,6 +240,8 @@ function ArchiveActions({ item }: { item: CatalogItem }) {
       ? item.pages.length % 4 === 0
       : item.templateId === "folder-tabs"
         ? isFolderTotal(item.pages.length)
+        : item.templateId === "pocket-comic"
+        ? isPocketTotal(item.pages.length)
         : withPoster
         ? posterLast
         : item.pages.length === fixed);

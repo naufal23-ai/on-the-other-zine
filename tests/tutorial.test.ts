@@ -8,9 +8,10 @@ test("pilihan tutorial hanya muncul di template yang punya tutorial", () => {
 });
 
 test("tiap langkah punya teks yang muat dan gambar yang sah", () => {
-  for (const id of ["flexagon", "tunnel-book"] as const) {
+  for (const id of ["flexagon", "tunnel-book", "desk-calendar", "ring-calendar", "diorama-calendar", "pocket-comic", "stitch-card"] as const) {
     const tutorial = tutorialFor(id)!;
-    assert.ok(tutorial.steps.length >= 10 && tutorial.trouble.length >= 4);
+    // Kalender Kartu Cincin tanpa lipatan dan tanpa lem: enam langkah cukup.
+    assert.ok(tutorial.steps.length >= (id === "ring-calendar" ? 6 : 10) && tutorial.trouble.length >= 4);
     for (const step of tutorial.steps) {
       assert.ok(step.text.length > 60 && step.text.length < 290, `${step.title}: ${step.text.length} huruf`);
       assert.ok(step.figures.length === 1 || step.figures.length === 2, step.title);

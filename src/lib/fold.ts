@@ -10,6 +10,17 @@
  */
 import type { ZineTemplateId } from "@/types/zine";
 import {
+  deskModel,
+  deskStops,
+  dioramaModel,
+  dioramaStops,
+  poseDesk,
+  poseDiorama,
+  poseRing,
+  ringModel,
+  ringStops,
+} from "./fold-calendars.ts";
+import {
   FLEX_LEAVES,
   FLEX_LOOP,
   FLEX_STATES,
@@ -24,6 +35,8 @@ import {
   unitNormal,
 } from "./flexagon.ts";
 import { TAB, TUNNEL_ASPECT, TUNNEL_LAYERS, WALL, tunnelHole } from "./tunnel.ts";
+import { pocketModel, posePocket } from "./fold-pocket.ts";
+import { poseStitch, stitchModel } from "./fold-stitch.ts";
 import { FOLDER_SECTIONS, TAB_DEPTH, isFolderTotal, pageOutline, sectionPageCount } from "./folder.ts";
 import { impose } from "./imposition.ts";
 import { TULIP_FACES, type TulipFace } from "./tulip.ts";
@@ -44,6 +57,8 @@ export type TextureKey =
   | "lembar-belakang"
   | "punggung-luar"
   | "punggung-dalam"
+  | "kartu-polos"
+  | "kartu-lubang"
   | `dinding-${number}`;
 
 /** Miringnya lembar di layar (radian), sebelum diputar pengguna. */
@@ -88,6 +103,8 @@ export interface FoldModel {
   duration?: number;
   /** Posisi yang ditampilkan bagi pengguna yang meminta sedikit gerak. */
   still?: number;
+  /** Spiral atau ring buku: jumlahnya, dan tebal kawatnya sebagai pecahan jari-jari. */
+  rings?: { count: number; tube: number };
 }
 
 export interface FoldPose {
@@ -104,10 +121,18 @@ export interface FoldPose {
    * Ruang yang dipakai kamera, menggantikan kotak pembatas panel. Tanpa ini
    * gambar ikut membesar dan mengecil tiap ada halaman yang sedang berdiri.
    */
-  frame?: { min: Vec3; max: Vec3; reach: number };
+  frame?: {
+    min: Vec3;
+    max: Vec3;
+    reach: number;
+    /** Titik yang harus muat di layar, bila lebih pas daripada kotak min–max. */
+    points?: Vec3[];
+  };
+  /** Letak kawat jilid; jari-jari 0 berarti belum dipasang. */
+  rings?: { centers: Vec3[]; axis: Vec3; radius: number };
 }
 
-const UPRIGHT: PanelFace["uv"] = [
+export const UPRIGHT: PanelFace["uv"] = [
   [0, 1],
   [1, 1],
   [1, 0],
@@ -120,19 +145,19 @@ const UPSIDE_DOWN: PanelFace["uv"] = [
   [1, 1],
 ];
 /** Dilihat dari belakang, kiri dan kanan bertukar. */
-const UPRIGHT_BEHIND: PanelFace["uv"] = [
+export const UPRIGHT_BEHIND: PanelFace["uv"] = [
   [1, 1],
   [0, 1],
   [0, 0],
   [1, 0],
 ];
 
-const BLANK: PanelFace = { page: null, uv: UPRIGHT };
+export const BLANK: PanelFace = { page: null, uv: UPRIGHT };
 const LAYER = 0.006;
 
 const clamp01 = (v: number) => Math.min(1, Math.max(0, v));
 const ease = (v: number) => v * v * (3 - 2 * v);
-const stage = (t: number, from: number, to: number) =>
+export const stage = (t: number, from: number, to: number) =>
   ease(clamp01((t - from) / (to - from)));
 
 export function createFoldModel(
@@ -145,6 +170,11 @@ export function createFoldModel(
   if (template === "folder-tabs") return folderModel(aspect, pageCount);
   if (template === "flexagon") return flexModel(aspect);
   if (template === "tunnel-book") return tunnelModel(aspect);
+  if (template === "desk-calendar") return deskModel(aspect);
+  if (template === "ring-calendar") return ringModel(aspect);
+  if (template === "diorama-calendar") return dioramaModel(aspect);
+  if (template === "pocket-comic") return pocketModel(aspect, pageCount);
+  if (template === "stitch-card") return stitchModel(aspect);
 
   const { sides } = impose(template, "A4", false, pageCount);
 
@@ -287,6 +317,11 @@ export function foldPose(
   if (model.template === "folder-tabs") return poseFolder(t, h, layer);
   if (model.template === "flexagon") return poseFlexagon(t, layer);
   if (model.template === "tunnel-book") return poseTunnel(t, layer);
+  if (model.template === "desk-calendar") return poseDesk(t);
+  if (model.template === "ring-calendar") return poseRing(t);
+  if (model.template === "diorama-calendar") return poseDiorama(t);
+  if (model.template === "pocket-comic") return posePocket(model, t);
+  if (model.template === "stitch-card") return poseStitch(t);
   return posePoster(t, h, layer);
 }
 
@@ -813,7 +848,7 @@ function fourth<T extends UV | Vec3>(a: T, b: T, d: T): [T, T, T, T] {
   return [a, b, a.map((v, i) => b[i] + d[i] - v) as T, d];
 }
 
-const mix = (a: number, b: number, k: number) => a + (b - a) * k;
+export const mix = (a: number, b: number, k: number) => a + (b - a) * k;
 
 /** Satu saat dalam pembuatan segi enam. Angka 0..1 kecuali `swing` (0..2). */
 export interface FlexMoment {
@@ -956,7 +991,7 @@ function tunnelModel(aspect: number): FoldModel {
  * Putaran yang mengganti kemiringan bawaan kamera dengan `view`. Dengan
  * begitu di t = 0 lembarnya tetap rebah, dan di akhir lubangnya tepat di depan.
  */
-function aim(view: { x: number; y: number }): (p: Vec3) => Vec3 {
+export function aim(view: { x: number; y: number }): (p: Vec3) => Vec3 {
   const spinX = ([x, y, z]: Vec3, a: number): Vec3 => [
     x,
     y * Math.cos(a) - z * Math.sin(a),
@@ -1071,5 +1106,8 @@ export function readerStops(template: ZineTemplateId): { stops: ReaderStop[]; lo
       ],
     };
   }
+  if (template === "desk-calendar") return { stops: deskStops() };
+  if (template === "ring-calendar") return { stops: ringStops() };
+  if (template === "diorama-calendar") return { stops: dioramaStops() };
   return null;
 }

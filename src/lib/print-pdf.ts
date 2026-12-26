@@ -14,13 +14,15 @@ import {
   type PlacedPage,
   type SheetSide,
 } from "@/lib/imposition";
+import { isCalendar } from "@/lib/calendar";
+import { pageHole } from "@/lib/page-shape";
 import { dataUrlBytes, printedRange } from "@/lib/pdf-file";
 import { applyColorPass, context2d, createCanvas, type ColorPass } from "@/lib/render/images";
 import { zinePageSource, type PageSource } from "@/lib/render/page";
 import { drawSide, needsComposite } from "@/lib/render/sheet";
 import { FIGURE_DENSITY, drawFigure, tutorialSkins } from "@/lib/render/tutorial";
 import { tutorialFor, type Tutorial } from "@/lib/tutorial";
-import { ZINE_TEMPLATES, describeJob, hasPosterPage, paperLabel } from "@/lib/templates";
+import { ZINE_TEMPLATES, cutsOwnShape, describeJob, hasPosterPage, paperLabel } from "@/lib/templates";
 
 const PT = 72 / 25.4;
 const DPI = 300;
@@ -277,13 +279,13 @@ class Pen {
     });
   }
 
-  circle(cx: number, cy: number, r: number, width: number) {
+  circle(cx: number, cy: number, r: number, width: number, grey = 0) {
     this.page.drawCircle({
       x: cx * PT,
       y: this.y(cy),
       size: r * PT,
       borderWidth: width * PT,
-      borderColor: this.grey(0),
+      borderColor: this.grey(grey),
     });
   }
 
@@ -343,7 +345,16 @@ const creaseDash = (line: SheetSide["lines"][number], scale: number) =>
 function drawGuides(pen: Pen, side: SheetSide, withFoldLines: boolean) {
   // Tulisan di bidang lem dan garis bentuk zine wajib ada: tanpa itu tidak bisa dirakit.
   for (const note of side.notes ?? []) pen.tag(note.text, note.x, note.y, note.size, note.rotation);
-  if (side.face === "belakang" && side.cells[0].page === "poster") return;
+  for (const { x, y, r, optional } of side.holes ?? []) {
+    if (optional && !withFoldLines) continue;
+    // Alas putih dulu, supaya tandanya terbaca di warna apa pun.
+    for (const [width, grey] of [[0.6, 1], [0.2, 0]]) {
+      pen.circle(x, y, r, width, grey);
+      pen.line(x - r * 0.45, y, x + r * 0.45, y, { width, grey });
+      pen.line(x, y - r * 0.45, x, y + r * 0.45, { width, grey });
+    }
+  }
+  if (side.face === "belakang" && side.cells[0]?.page === "poster") return;
   for (const line of side.lines) {
     if (!withFoldLines && !line.plain) continue;
     if (line.kind === "lipat") {
@@ -409,11 +420,17 @@ function drawDiagram(pen: Pen, plan: Imposition, side: SheetSide, x: number, y: 
       [mx, my] = [cell.x + cell.w / 4, cell.y + cell.h / 6];
       factor = 0.12;
     }
+    // Kartu berjendela: nomornya di bagian tanggal, bukan tercoret garis jendela.
+    if (plan.template === "diorama-calendar" && typeof cell.page === "number" && pageHole(plan.template, cell.page - 1)) {
+      my = cell.y + cell.h * 0.78;
+      factor = 0.26;
+    }
     const [cx, cy] = at(mx, my);
     const label = cell.page === "poster" ? posterName : String(cell.page);
     const size = Math.min(cell.w, cell.h) * k * factor;
     pen.centered(label, cx, cy, size, cell.rotation);
   }
+  for (const hole of side.holes ?? []) pen.circle(...at(hole.x, hole.y), Math.max(0.5, hole.r * k), 0.2);
   for (const line of side.lines) {
     const [x1, y1] = at(line.x1, line.y1);
     const [x2, y2] = at(line.x2, line.y2);
@@ -464,7 +481,7 @@ function drawCard(pen: Pen, job: PrintJob, plan: Imposition, lastPage: number, t
     plan.geometry.hasMarks ? "Potong di tanda sudut" : "",
     template.needsCut ? (template.cutNote ?? "gunting garis tengah") : "",
     template.bindNote ?? "",
-    "lipat (lihat halaman 2)",
+    cutsOwnShape(job.templateId) ? "cara merakit di halaman 2" : "lipat (lihat halaman 2)",
   ].filter(Boolean);
   const rows: Array<[string, string]> = [
     ["Yang dicetak", printedRange(lastPage - 2, true).label.replace("h", "H")],
@@ -482,7 +499,7 @@ function drawCard(pen: Pen, job: PrintJob, plan: Imposition, lastPage: number, t
     ["Jenis kertas", job.paperStock],
     template.copies
       ? ["Hasilnya", `1 lembar jadi ${template.copies} zine`]
-      : ["Untuk 1 zine", `${info.sheetCount} lembar`],
+      : [template.category === "zine" ? "Untuk 1 zine" : "Untuk 1 set", `${info.sheetCount} lembar`],
     ["Penyelesaian", finishing.join(", ").replace(/^./, (c) => c.toUpperCase())],
     ["Ukuran jadi", info.poster ? `${info.finished}, dibuka ${info.poster}` : info.finished],
   ];
@@ -517,7 +534,9 @@ function drawCard(pen: Pen, job: PrintJob, plan: Imposition, lastPage: number, t
   pen.text("Perhatikan", colB, ry, 5 * k, { bold: true });
   ry += 8 * k;
   const notes = [
-    "Cetak satu contoh dulu, lipat, cek urutan halamannya, baru perbanyak.",
+    template.id === "stitch-card"
+      ? `Cetak satu contoh dulu, ukur kartunya (${info.finished}), baru perbanyak.`
+      : `Cetak satu contoh dulu, ${isCalendar(template.id) ? "rakit" : "lipat"}, cek urutan halamannya, baru perbanyak.`,
     ...template.printerNotes,
     ...(isRiso
       ? ["Tiap sisi punya dua halaman berurutan: yang pertama plat Fluorescent Pink, yang kedua plat Blue."]
@@ -548,7 +567,7 @@ function drawFoldGuide(pen: Pen, job: PrintJob, plan: Imposition, tutorialAt: nu
   const k = paperH / 210;
   const m = 14 * k;
   const template = ZINE_TEMPLATES[job.templateId];
-  pen.text(`CARA MELIPAT: ${template.name.toUpperCase()}`, m, 12 * k, 8 * k, { bold: true });
+  pen.text(`${cutsOwnShape(job.templateId) ? "CARA MERAKIT" : "CARA MELIPAT"}: ${template.name.toUpperCase()}`, m, 12 * k, 8 * k, { bold: true });
 
   let y = 28 * k;
   const stepW = paperW * 0.42;
@@ -614,6 +633,7 @@ async function drawTutorial(
   const imageH = 43 * k;
   const skins = await tutorialSkins(job.templateId, job.pages);
   const count = tutorialPages(tutorial);
+  const hasGlue = tutorial.steps.some((s) => s.figures.some((f) => f.quads.some((q) => q.tint === "lem")));
   const name = ZINE_TEMPLATES[job.templateId].name.toUpperCase();
 
   for (let p = 0; p < count; p++) {
@@ -623,7 +643,7 @@ async function drawTutorial(
     pen.text(
       p === 0
         ? `Siapkan: ${tutorial.tools}. ${tutorial.note}`
-        : "Bidang merah muda dilem. Panah merah menunjukkan arah gerak.",
+        : `${hasGlue ? "Bidang merah muda dilem. " : ""}Panah merah menunjukkan arah gerak.`,
       m,
       19 * k,
       3.9 * k,

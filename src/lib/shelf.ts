@@ -34,6 +34,7 @@ const HEIGHTS: Partial<Record<ZineTemplateId, number>> = {
   "mini-8": 0.82,
   "poster-fold": 0.9,
   "saddle-stitch": 1,
+  "pocket-comic": 0.92,
 };
 const COMMON_HEIGHT = 0.95;
 
@@ -51,7 +52,7 @@ export function bookSize(item: CatalogItem): BookSize {
       ? "lem"
       : item.templateId === "saddle-stitch"
         ? "staples"
-        : item.templateId === "folder-tabs" || item.templateId === "tunnel-book"
+        : ["folder-tabs", "tunnel-book", "desk-calendar", "ring-calendar", "diorama-calendar", "pocket-comic"].includes(item.templateId ?? "")
           ? "lem"
           : item.templateId
             ? "lipat"
