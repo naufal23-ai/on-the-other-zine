@@ -82,6 +82,28 @@ export async function fetchShelves(client: SupabaseClient) {
   };
 }
 
+/** Rak hanya memuat karya terbaru; yang lebih lama diambil saat halamannya dibuka. */
+export async function fetchItem(client: SupabaseClient, slug: string): Promise<CatalogItem | null> {
+  const { data, error } = await client.from("catalog_items").select("*").eq("slug", slug).maybeSingle();
+  if (error) throw error;
+  return data ? toItem(data) : null;
+}
+
+export async function fetchCreator(client: SupabaseClient, handle: string) {
+  const [profile, items] = await Promise.all([
+    client.from("profiles").select("*").eq("handle", handle).maybeSingle(),
+    client
+      .from("catalog_items")
+      .select("*")
+      .eq("creator_handle", handle)
+      .order("created_at", { ascending: false })
+      .limit(200),
+  ]);
+  if (profile.error) throw profile.error;
+  if (items.error) throw items.error;
+  return { creator: profile.data ? toProfile(profile.data) : null, items: items.data.map(toItem) };
+}
+
 /** Profil dibuat saat pertama kali masuk. */
 export async function loadOrCreateProfile(
   client: SupabaseClient,
@@ -110,6 +132,11 @@ export async function loadOrCreateProfile(
     })
     .select("*")
     .single();
+  if (created.error?.code === "23505") {
+    // Tab lain baru saja membuatnya.
+    const other = await client.from("profiles").select("*").eq("id", user.id).maybeSingle();
+    if (other.data) return toProfile(other.data);
+  }
   if (created.error) throw created.error;
   return toProfile(created.data);
 }
@@ -174,10 +201,10 @@ export async function publishItem(
     );
   }
   // Nama, handle, dan kota diisi trigger di database, bukan dari browser.
-  const { data, error } = await client
+  const insert = (slug: string) => client
     .from("catalog_items")
     .insert({
-      slug: item.slug,
+      slug,
       creator_id: userId,
       kind: item.kind,
       title: item.title,
@@ -205,8 +232,11 @@ export async function publishItem(
     })
     .select("*")
     .single();
-  if (error) throw error;
-  return toItem(data);
+  let saved = await insert(item.slug);
+  // Alamatnya bisa sudah dipakai karya lama yang tidak ikut dimuat di rak.
+  if (saved.error?.code === "23505") saved = await insert(`${item.slug}-${crypto.randomUUID().slice(0, 4)}`);
+  if (saved.error) throw saved.error;
+  return toItem(saved.data);
 }
 
 /** Mengembalikan false kalau karyanya turun tapi gambarnya masih tertinggal. */

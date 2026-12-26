@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { cleanHandle, handleProblem } from "../src/lib/format.ts";
-import { countByStatus, friendlyError, groupReports } from "../src/lib/moderation.ts";
+import { countByStatus, friendlyError, groupReports, signInProblem } from "../src/lib/moderation.ts";
 import type { CatalogItem, ContentReport } from "../src/types/zine.ts";
 
 test("handle dibersihkan jadi aman untuk alamat", () => {
@@ -45,6 +45,16 @@ test("laporan dikelompokkan per karya, yang paling banyak laporan terbukanya di 
 });
 
 test("galat database jadi kalimat biasa", () => {
-  assert.equal(friendlyError({ code: "23505", message: "duplicate key" }), "Handle ini sudah dipakai kreator lain.");
+  const duplicate = (name: string) => ({ code: "23505", message: `duplicate key value violates unique constraint "${name}"` });
+  assert.equal(friendlyError(duplicate("profiles_handle_key")), "Handle ini sudah dipakai kreator lain.");
+  assert.match(friendlyError(duplicate("catalog_items_slug_key")), /^Judul ini bentrok/);
   assert.equal(friendlyError(null), "Sambungan ke server terputus.");
+});
+
+test("galat masuk akun menjelaskan langkah berikutnya", () => {
+  assert.match(signInProblem("otp_expired"), /Minta yang baru/);
+  assert.match(signInProblem("over_email_send_rate_limit"), /Tunggu/);
+  // Kode yang belum dikenal tidak boleh tampil mentah.
+  assert.match(signInProblem("unexpected_failure"), /^Belum bisa masuk/);
+  assert.match(signInProblem(undefined), /^Belum bisa masuk/);
 });

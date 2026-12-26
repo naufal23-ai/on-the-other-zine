@@ -45,8 +45,23 @@ export function countByStatus(reports: ContentReport[]): Record<ReportStatus | "
 /** Galat Supabase/Postgres jadi kalimat yang bisa dibaca pengguna. */
 export function friendlyError(error: unknown): string {
   const e = error as { code?: string; message?: string } | null;
-  if (e?.code === "23505") return "Handle ini sudah dipakai kreator lain.";
+  if (e?.code === "23505") {
+    return /handle/.test(e.message ?? "")
+      ? "Handle ini sudah dipakai kreator lain."
+      : "Judul ini bentrok dengan karya lain. Ubah sedikit, lalu coba lagi.";
+  }
   if (e?.code === "42501") return "Akunmu tidak punya izin untuk ini.";
   if (e?.message) return e.message;
   return "Sambungan ke server terputus.";
+}
+
+/** Galat masuk akun, dari Supabase Auth atau dari alamat tautan masuk, jadi kalimat yang jelas. */
+export function signInProblem(code: string | null | undefined): string {
+  if (code === "otp_expired") return "Tautan masuknya sudah kedaluwarsa atau pernah dipakai. Minta yang baru di bawah ini.";
+  if (code === "over_email_send_rate_limit" || code === "over_request_rate_limit") {
+    return "Terlalu sering meminta tautan. Tunggu beberapa menit, lalu coba lagi.";
+  }
+  if (code === "email_address_invalid" || code === "validation_failed") return "Alamat emailnya tidak dikenali. Periksa lagi ejaannya.";
+  if (code === "access_denied") return "Masuknya dibatalkan. Coba lagi kalau masih mau masuk.";
+  return "Belum bisa masuk. Coba lagi sebentar lagi.";
 }

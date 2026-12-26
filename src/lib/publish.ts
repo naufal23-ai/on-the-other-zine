@@ -24,7 +24,8 @@ async function drawLayers(canvas: HTMLCanvasElement, { templateId, pages }: Zine
     const pen = context2d(layer);
     source.draw(pen, w, h, NO_BLEED);
     const hole = pageHole(templateId, i);
-    if (hole) {
+    // Yang paling belakang tidak dilubangi: foto JPEG tidak bening, lubangnya jadi hitam.
+    if (hole && i !== last) {
       pen.globalCompositeOperation = "destination-out";
       pen.beginPath();
       hole.forEach(([x, y], k) =>

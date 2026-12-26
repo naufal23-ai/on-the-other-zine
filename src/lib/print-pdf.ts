@@ -359,9 +359,9 @@ function drawGuides(pen: Pen, side: SheetSide, withFoldLines: boolean) {
     if (!withFoldLines && !line.plain) continue;
     if (line.kind === "lipat") {
       pen.line(line.x1, line.y1, line.x2, line.y2, {
-        width: 0.12,
+        width: line.firm ? 0.25 : 0.12,
         dash: creaseDash(line, 1),
-        grey: 0.55,
+        grey: line.firm ? 0.15 : 0.55,
       });
     } else {
       // Alas putih, supaya garisnya terbaca di atas gambar yang gelap.
@@ -645,7 +645,7 @@ async function drawTutorial(
         ? `Siapkan: ${tutorial.tools}. ${tutorial.note}`
         : `${hasGlue ? "Bidang merah muda dilem. " : ""}Panah merah menunjukkan arah gerak.`,
       m,
-      19 * k,
+      17.6 * k,
       3.9 * k,
       { maxW: paperW - m * 2, grey: 0.2 }
     );

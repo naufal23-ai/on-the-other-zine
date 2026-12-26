@@ -3,7 +3,7 @@
 import { Download, ExternalLink, EyeOff, Flag, Instagram, MessageCircle } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Eyelets } from "@/components/home/ShopFloor";
 import { ItemCover, A_SERIES } from "@/components/ItemCover";
 import { ThingShape } from "@/components/LapakThing";
@@ -26,15 +26,20 @@ const REPORT_REASONS = [
 ];
 
 export function ItemDetail({ slug }: { slug: string }) {
-  const { allItems, ready, user, isModerator } = useZineStore();
+  const { allItems, ready, user, isModerator, lookUpItem } = useZineStore();
+  const [searched, setSearched] = useState("");
   const found = allItems.find((i) => i.slug === slug);
+  const missing = ready && !found;
+  useEffect(() => {
+    if (missing) void lookUpItem(slug).then(() => setSearched(slug));
+  }, [missing, slug, lookUpItem]);
   // Karya yang disembunyikan moderator hanya terlihat oleh pemiliknya dan moderator.
   const item = found?.hiddenAt && !isModerator && user?.handle !== found.creatorHandle ? undefined : found;
 
   if (!item) {
     return (
       <div className="lebar grid min-h-[60dvh] content-center py-20">
-        {ready ? (
+        {ready && (found || searched === slug) ? (
           <>
             <h1 className="judul text-5xl">Karya ini sudah tidak ada di rak.</h1>
             <p className="mt-4 text-tinta-2">Mungkin sudah diturunkan pembuatnya.</p>

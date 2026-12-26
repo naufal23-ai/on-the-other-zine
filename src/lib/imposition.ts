@@ -105,6 +105,8 @@ export interface SheetLine {
   y2: number;
   /** Garis gunting tanpa ikon, supaya bentuk yang rumit tidak penuh gunting. */
   plain?: boolean;
+  /** Garis lipat yang harus digores tepat, dicetak lebih gelap. */
+  firm?: boolean;
   /** Panjang garis gunting yang sudah dilalui, supaya putus-putusnya menyambung di lengkungan. */
   run?: number;
 }
@@ -901,7 +903,7 @@ function imposeTunnel(g: SheetGeometry): SheetSide[] {
         for (const [edge, out] of [[pageX, -1], [pageX + w, 1]]) {
           for (const [step, crease] of [[0, "lembah"], [wall / 2, "gunung"], [wall, "lembah"]] as const) {
             const at = edge + out * step;
-            lines.push({ kind: "lipat", crease, x1: at, y1: y, x2: at, y2: y + h });
+            lines.push({ kind: "lipat", crease, firm: true, x1: at, y1: y, x2: at, y2: y + h });
           }
           notes.push({
             text: "LEM DI BALIKNYA",
@@ -973,6 +975,7 @@ function imposeDesk(g: SheetGeometry): SheetSide[] {
   const fold = (v: number): SheetLine => ({
     kind: "lipat",
     crease: "gunung",
+    firm: true,
     x1: across(v),
     y1: net.y,
     x2: across(v),
@@ -1032,7 +1035,7 @@ function imposeDiorama(g: SheetGeometry): SheetSide[] {
       side.cells.push({ page, x: left, y: netY, w: net.w, h: net.h, rotation: 0, bleed });
       for (const { at, crease } of STAND_FOLDS) {
         const v = netY + at * net.h;
-        side.lines.push({ kind: "lipat", crease, x1: left, y1: v, x2: left + net.w, y2: v });
+        side.lines.push({ kind: "lipat", crease, firm: true, x1: left, y1: v, x2: left + net.w, y2: v });
       }
       side.lines.push(...cutLoop(rectangle(left, netY, net.w, net.h)));
       const tab = STAND_PARTS[STAND_PARTS.length - 1].size;

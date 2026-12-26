@@ -30,6 +30,7 @@ Urutan disarankan; tiap tahap bisa dikerjakan terpisah.
 ### Tahap 2: Uji di dunia nyata (sebelum peluncuran)
 
 - [ ] Cetak ketiga template di fotokopian sungguhan (A4 dan A3), lipat, dan catat hasilnya.
+- [x] Cek kesiapan rilis (27 Des 2026) di versi produksi, mode lokal dan Supabase tiruan: buat profil, bikin, unduh PDF, terbitkan, titip berkas, ganti handle, turunkan. Yang diperbaiki: karya di luar 200 terbaru tidak bisa dibuka, tautan masuk kedaluwarsa tanpa pesan, alamat karya yang bentrok, langit hitam di sampul Kalender Diorama.
 - [ ] Hubungkan ke proyek Supabase sungguhan: daftar, simpan draf, titip karya, turunkan, laporkan.
 - [ ] Uji Safari (iOS dan macOS) dan Firefox; uji HP Android kelas bawah untuk hero 3D dan rak arsip.
 - [ ] Siapkan cadangan statis bila WebGL tidak tersedia atau terlalu lambat.

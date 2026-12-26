@@ -19,7 +19,7 @@ export function AuthModal() {
 }
 
 function OnlineForm() {
-  const { signInWithEmail, signInWithGoogle } = useZineStore();
+  const { signInWithEmail, signInWithGoogle, authNotice } = useZineStore();
   const [email, setEmail] = useState("");
   const [state, setState] = useState<"idle" | "sending" | "sent">("idle");
   const [error, setError] = useState("");
@@ -34,6 +34,11 @@ function OnlineForm() {
 
   return (
     <>
+      {authNotice && !error && (
+        <p role="alert" className="mb-4 font-medium text-merah">
+          {authNotice}
+        </p>
+      )}
       <button
         type="button"
         className="tombol tombol-tinta w-full"

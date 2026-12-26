@@ -312,7 +312,7 @@ function tunnelTutorial(): Tutorial {
       },
       {
         title: "Gores garis lipat sayap",
-        text: "Tiap sayap punya tiga garis. Gores semuanya memakai penggaris dan bolpoin habis. Biru: nanti ditekuk ke arah gambar. Merah: ditekuk ke arah sebaliknya.",
+        text: "Tiap sayap punya tiga garis. Gores semuanya memakai penggaris dan bolpoin habis. Garis putus-putus (di gambar biru) nanti ditekuk ke arah gambar. Garis titik-strip (merah) sebaliknya.",
         figures: [{ quads: layer(3, [0, 0, 0], 0, 0, { solid: true, badge: true }), view: { x: 0, y: 0 }, lines: folds }],
       },
       {

@@ -1,13 +1,19 @@
 "use client";
 
 import Link from "next/link";
+import { useEffect, useState } from "react";
 import { StandingBook } from "@/components/ItemCover";
 import { ThingShape } from "@/components/LapakThing";
 import { formatPrice, instagramLink, normalizeWhatsapp, safeUrl } from "@/lib/format";
 import { useZineStore } from "@/lib/store";
 
 export function CreatorPage({ handle }: { handle: string }) {
-  const { creators, catalog, allItems, user, ready, signOut } = useZineStore();
+  const { creators, catalog, allItems, user, ready, signOut, lookUpCreator } = useZineStore();
+  const [searched, setSearched] = useState("");
+  // Selalu ditanyakan: karya lamanya bisa tidak ikut dimuat di rak.
+  useEffect(() => {
+    if (ready) void lookUpCreator(handle).then(() => setSearched(handle));
+  }, [ready, handle, lookUpCreator]);
   const mine = user?.handle === handle;
   const creator = creators.find((c) => c.handle === handle);
   // Pemilik juga melihat karyanya yang disembunyikan moderator.
@@ -16,7 +22,7 @@ export function CreatorPage({ handle }: { handle: string }) {
   if (!creator) {
     return (
       <div className="lebar grid min-h-[60dvh] content-center py-20">
-        {ready ? (
+        {ready && searched === handle ? (
           <>
             <h1 className="judul text-5xl">Kreator ini tidak ditemukan.</h1>
             <Link href="/lapak" className="tombol tombol-tinta mt-6 w-max">

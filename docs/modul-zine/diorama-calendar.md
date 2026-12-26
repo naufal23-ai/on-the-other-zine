@@ -89,6 +89,8 @@ Satu jaring yang jadi balok dengan alur di atasnya. Ukurannya pecahan tinggi kar
 
 Alurnya 8,1 mm di A4. Tiga belas kartu 260 gsm tebalnya sekitar 4 sampai 5 mm, jadi masih ada ruang untuk mencabut. Lebar balok 82% lebar kartu (`STAND_WIDTH`), sehingga kedua sudut bawah kartu menjulur keluar.
 
+Garis tekuk jaringnya dicetak lebih gelap dan tebal (`firm` di `SheetLine`), karena harus digores tepat dan arah tekuknya dibaca dari bentuk garisnya.
+
 Rongganya perlu diisi karton bekas atau koin. Balok kertas kosong terlalu ringan.
 
 ---

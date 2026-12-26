@@ -325,7 +325,7 @@ export function dioramaTutorial(): Tutorial {
       },
       {
         title: "Gores jaring dudukan",
-        text: "Potong jaring dudukan, lalu gores kedelapan garisnya memakai penggaris dan bolpoin habis. Merah: ditekuk menjauhi sisi berwarna. Biru: ke arah sebaliknya, untuk dasar alur.",
+        text: "Potong jaring dudukan, lalu gores kedelapan garisnya memakai penggaris dan bolpoin habis. Garis titik-strip (di gambar merah) ditekuk menjauhi sisi berwarna. Garis putus-putus (biru) sebaliknya, untuk dasar alur.",
         figures: [{ quads: stand(0, false, net), view: FRONT, lines: folds }],
       },
       {

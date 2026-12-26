@@ -56,8 +56,9 @@ export function drawCalendar(ctx: CanvasRenderingContext2D, el: CalendarCanvasEl
       ctx,
       // Tanggal dan namanya tidak boleh terpisah baris.
       list.map((name) => name.replaceAll(" ", "\u00a0")).join("   "),
-      { x: col * 0.12, y: h - names, w: w - col * 0.24, h: names },
-      { font: el.font, max: headerPx * 0.92, min: headerPx * 0.5, color: el.accent, valign: "bottom" }
+      // Seperempat atasnya kosong, supaya tidak menempel ke tanggal 30 dan 31 di baris keenam.
+      { x: col * 0.12, y: h - names * 0.75, w: w - col * 0.24, h: names * 0.75 },
+      { font: el.font, max: Math.max(headerPx * 0.92, px * 0.8), min: headerPx * 0.5, color: el.accent, valign: "bottom" }
     );
   }
 }

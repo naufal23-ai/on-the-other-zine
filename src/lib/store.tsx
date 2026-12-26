@@ -20,7 +20,7 @@ import type {
 import { SEED_CATALOG, SEED_CREATORS } from "@/lib/seed-data";
 import { readDevice, writeDevice } from "@/lib/device-storage";
 import { handleProblem, slugify } from "@/lib/format";
-import { friendlyError } from "@/lib/moderation";
+import { friendlyError, signInProblem } from "@/lib/moderation";
 import { getSupabaseClient } from "@/lib/supabase";
 import * as cloud from "@/lib/cloud";
 
@@ -57,6 +57,11 @@ interface ZineStore {
   user: AuthUser | null;
   authOpen: boolean;
   setAuthOpen: (open: boolean) => void;
+  /** Kenapa tautan masuknya gagal, bila baru saja gagal. */
+  authNotice: string;
+  /** Mengambil karya atau kreator yang tidak ikut dimuat di rak. Selesai juga bila tidak ada. */
+  lookUpItem: (slug: string) => Promise<void>;
+  lookUpCreator: (handle: string) => Promise<void>;
   signInLocal: (profile: { displayName: string; city: string }) => void;
   signInWithEmail: (email: string) => Promise<Result>;
   signInWithGoogle: () => Promise<Result>;
@@ -85,6 +90,17 @@ const KEYS = {
 
 const reason = friendlyError;
 
+/** Data baru menggantikan yang lama; sisanya tetap. */
+function mergeBy<T>(key: (value: T) => string, prev: T[], next: T[]): T[] {
+  const fresh = new Set(next.map(key));
+  return [...next, ...prev.filter((value) => !fresh.has(key(value)))];
+}
+const mergeItems = (prev: CatalogItem[], next: CatalogItem[]) => mergeBy((i) => i.id, prev, next);
+const mergeCreators = (prev: CreatorProfile[], next: CreatorProfile[]) => mergeBy((c) => c.handle, prev, next);
+
+/** Kembali ke halaman ini sesudah masuk, tanpa sisa galat atau token di alamatnya. */
+const returnUrl = () => window.location.origin + window.location.pathname;
+
 const fail = (message: string): Result => ({ ok: false, message });
 
 export function ZineStoreProvider({ children }: { children: React.ReactNode }) {
@@ -95,9 +111,15 @@ export function ZineStoreProvider({ children }: { children: React.ReactNode }) {
   const [remoteCreators, setRemoteCreators] = useState<CreatorProfile[]>([]);
   const [drafts, setDrafts] = useState<ZineProject[]>([]);
   const [user, setUser] = useState<AuthUser | null>(null);
-  const [authOpen, setAuthOpen] = useState(false);
+  const [authOpen, setAuthOpenState] = useState(false);
+  const [authNotice, setAuthNotice] = useState("");
   const [isModerator, setIsModerator] = useState(false);
   const draftsRef = useRef<ZineProject[]>([]);
+
+  const setAuthOpen = useCallback((open: boolean) => {
+    setAuthOpenState(open);
+    if (!open) setAuthNotice("");
+  }, []);
 
   const commitDrafts = useCallback(async (next: ZineProject[]) => {
     draftsRef.current = next;
@@ -136,10 +158,20 @@ export function ZineStoreProvider({ children }: { children: React.ReactNode }) {
       .fetchShelves(client)
       .then(({ items, creators }) => {
         if (!alive) return;
-        setRemoteItems(items);
-        setRemoteCreators(creators);
+        setRemoteItems((prev) => mergeItems(prev, items));
+        setRemoteCreators((prev) => mergeCreators(prev, creators));
       })
       .catch((error) => console.error("Rak tidak bisa dimuat:", error));
+
+    // Tautan masuk yang gagal kembali ke situs dengan alasannya di alamat.
+    const { hash, search, pathname } = window.location;
+    const why = [hash.slice(1), search.slice(1)].map((s) => new URLSearchParams(s)).find((p) => p.has("error"));
+    if (why) {
+      setAuthNotice(signInProblem(why.get("error_code") ?? why.get("error")));
+      setAuthOpenState(true);
+      // Ditunda: saat halaman baru dibuka, router masih menulis ulang alamatnya.
+      setTimeout(() => window.history.replaceState(null, "", pathname), 500);
+    }
 
     const { data } = client.auth.onAuthStateChange((_event, session) => {
       const account = session?.user;
@@ -192,6 +224,24 @@ export function ZineStoreProvider({ children }: { children: React.ReactNode }) {
     return [...(user ? [user] : []), ...others, ...samples];
   }, [remoteCreators, remoteItems, user]);
 
+  const lookUpItem = useCallback<ZineStore["lookUpItem"]>(
+    async (slug) => {
+      const item = client && (await cloud.fetchItem(client, slug).catch(() => null));
+      if (item) setRemoteItems((prev) => mergeItems(prev, [item]));
+    },
+    [client]
+  );
+
+  const lookUpCreator = useCallback<ZineStore["lookUpCreator"]>(
+    async (handle) => {
+      const found = client && (await cloud.fetchCreator(client, handle).catch(() => null));
+      if (!found) return;
+      if (found.creator) setRemoteCreators((prev) => mergeCreators(prev, [found.creator!]));
+      setRemoteItems((prev) => mergeItems(prev, found.items));
+    },
+    [client]
+  );
+
   const signInLocal: ZineStore["signInLocal"] = ({ displayName, city }) => {
     const handle = slugify(displayName);
     const taken = SEED_CREATORS.some((c) => c.handle === handle);
@@ -215,18 +265,18 @@ export function ZineStoreProvider({ children }: { children: React.ReactNode }) {
     if (!client) return fail("Server akun belum dihubungkan.");
     const { error } = await client.auth.signInWithOtp({
       email,
-      options: { emailRedirectTo: window.location.href },
+      options: { emailRedirectTo: returnUrl() },
     });
-    return error ? fail(error.message) : { ok: true };
+    return error ? fail(signInProblem(error.code)) : { ok: true };
   };
 
   const signInWithGoogle: ZineStore["signInWithGoogle"] = async () => {
     if (!client) return fail("Server akun belum dihubungkan.");
     const { error } = await client.auth.signInWithOAuth({
       provider: "google",
-      options: { redirectTo: window.location.href },
+      options: { redirectTo: returnUrl() },
     });
-    return error ? fail(error.message) : { ok: true };
+    return error ? fail(signInProblem(error.code)) : { ok: true };
   };
 
   const signOut = async () => {
@@ -431,6 +481,9 @@ export function ZineStoreProvider({ children }: { children: React.ReactNode }) {
         user,
         authOpen,
         setAuthOpen,
+        authNotice,
+        lookUpItem,
+        lookUpCreator,
         signInLocal,
         signInWithEmail,
         signInWithGoogle,
