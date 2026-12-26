@@ -8,7 +8,8 @@ import type {
   ZineProject,
   ZineTemplateId,
 } from "@/types/zine";
-import { ZINE_TEMPLATES, pageLabel } from "@/lib/templates";
+import { TAB_DEPTH, folderTotal, isFolderTotal, tabSpan } from "./folder.ts";
+import { ZINE_TEMPLATES, pageLabel } from "./templates.ts";
 
 const PAPER = "#f6f1e4";
 const INK = "#161513";
@@ -258,10 +259,230 @@ function posterDraft(): Draft {
   };
 }
 
+/**
+ * Bentang dalam kincir: segitiga di tengah tiap tepi nanti tertimpa potongan
+ * sampul, jadi isinya ditaruh di persegi tengah dan di keempat pojok.
+ */
+function twistDraft(): Draft {
+  return {
+    title: "Kincir",
+    subtitle: "Zine lipat puntir",
+    pages: [
+      sheet(YELLOW, [
+        text("KINCIR", [8, 8, 84], "potong", 64, INK),
+        text("zine lipat puntir", [8, 34, 60], "spidol", 20, INK),
+        sticker("star-burst", [58, 58, 34, 30], PINK, "TARIK SUDUTNYA", 8),
+      ]),
+      sheet(BLUE, [
+        text("Selembar kertas,\nempat sayap,\nnol staples.", [22, 34, 56], "mesintik", 14, PAPER, {
+          align: "center",
+        }),
+        sticker("indie-stamp", [30, 68, 40, 11], YELLOW, "EDISI 1", -6),
+      ]),
+    ],
+    poster: sheet(PAPER, [
+      text("BUKA\nPELAN-PELAN", [28, 28, 44], "potong", 17, BLUE),
+      text(
+        "Wajik di tengah tidak pernah bergerak. Yang berputar empat sayapnya, seperti kincir di pematang.",
+        [28, 52, 44],
+        "buku",
+        5.6,
+        INK
+      ),
+      text("angin utara", [56, 6, 30], "spidol", 6, RED),
+      text("angin timur", [78, 56, 19], "spidol", 6, RED),
+      text("angin selatan", [3, 80, 30], "spidol", 6, RED),
+      text("angin barat", [3, 4, 20], "spidol", 6, RED),
+      sticker("coffee-ring", [78, 78, 18, 16], "#8a5a34"),
+      sticker("indie-stamp", [4, 26, 19, 7], GREEN, "LIPAT LEMBAH", -8),
+    ]),
+  };
+}
+
+/**
+ * Tulip: sampul depan terbelah di diagonal kanan atas ke kiri bawah. Bentang
+ * luar hanya terlihat di empat kantong segitiganya; ujung dan wajiknya
+ * tertimpa sampul.
+ */
+function tulipDraft(): Draft {
+  const pocket = (title: string, body: string, x: number, top: boolean, color: string): Bits => {
+    const at = top ? 4 : 70;
+    return [
+      text(title, [x + 15, at, 20], "potong", 5, color, { align: "center" }),
+      text(body, [x + 15, at + 8, 20], "mesintik", 2.4, INK, { align: "center" }),
+    ];
+  };
+  return {
+    title: "Tulip",
+    subtitle: "Zine lipat mekar",
+    pages: [
+      sheet(PINK, [
+        text("TULIP", [8, 8, 60], "potong", 60, INK),
+        text("zine lipat mekar", [8, 34, 50], "spidol", 18, INK),
+        sticker("star-burst", [56, 60, 36, 30], YELLOW, "TARIK KE SAMPING", -8),
+      ]),
+      sheet(BLUE, [
+        text("Satu lembar,\nempat kantong,\nnol staples.", [20, 34, 60], "mesintik", 13, PAPER, {
+          align: "center",
+        }),
+        sticker("indie-stamp", [30, 68, 40, 11], YELLOW, "EDISI 1", -6),
+      ]),
+      sheet(PAPER, [
+        ...pocket("CARA BUKA", "Pegang kedua belahan sampul, tarik pelan ke kiri dan kanan.", 0, true, RED),
+        ...pocket("CARA TUTUP", "Dorong kedua ujung ke tengah. Kantongnya menyelip sendiri.", 50, true, RED),
+        ...pocket("DI BALIKNYA", "Satu bentang utuh tanpa sambungan.", 0, false, BLUE),
+        ...pocket("EDISI 1", "Satu lembar, dua belas lipatan, nol staples.", 50, false, BLUE),
+      ]),
+    ],
+    poster: sheet(YELLOW, [
+      text("MEKAR", [5, 6, 58], "potong", 40, INK),
+      text("pelan-pelan, satu kelopak tiap kali", [5, 38, 52], "spidol", 8, RED),
+      text(
+        "Tulip ini dilipat tanpa satu guntingan pun. Wajik di tengah diam di tempat, dua belahan sampul berputar keluar, dan empat kantong di baliknya ikut terbuka seperti kelopak.",
+        [5, 54, 44],
+        "buku",
+        3.2,
+        INK
+      ),
+      image("/art/lipat.svg", "Lembar kertas yang sedang dilipat", [62, 5, 31.8, 90]),
+      sticker("indie-stamp", [6, 84, 20, 9], GREEN, "TANPA STAPLES", -6),
+    ]),
+  };
+}
+
+/** Warna map dan kelima tab, mengikuti palet map referensi. */
+const MUSTARD = "#dfd14f";
+const FOLDER_SECTIONS_DRAFT = [
+  { tag: "IDX", name: "Indeks A–Z", color: "#df2b1f", ink: PAPER, art: "/art/tipografi.svg" },
+  { tag: "BDG", name: "Bandung", color: "#ef6a56", ink: INK, art: "/art/angkot.svg" },
+  { tag: "YK", name: "Yogyakarta", color: "#2462e0", ink: PAPER, art: "/art/becak.svg" },
+  { tag: "MKS", name: "Makassar", color: "#f2dc24", ink: INK, art: "/art/layangan.svg" },
+  { tag: "MDN", name: "Medan", color: "#3ac44c", ink: INK, art: "/art/kopi.svg" },
+];
+
+/**
+ * Label tegak di jalur tab. Halaman bertab kira-kira 1,44 kali lebih tinggi
+ * dari lebarnya di A4 maupun A3, jadi kotak teks yang diputar bisa dihitung
+ * dalam persen halaman.
+ */
+function tabLabel(section: number, label: string, color: string, side: "kanan" | "kiri"): Bits[number] {
+  const [a, b] = tabSpan(section);
+  const strip = 100 - 100 / (1 + TAB_DEPTH);
+  const ratio = 1.44;
+  const width = (b - a) * 0.72 * ratio * 100;
+  const height = strip / ratio;
+  const cx = side === "kanan" ? 100 - strip / 2 : strip / 2;
+  const cy = ((a + b) / 2) * 100;
+  return text(label, [cx - width / 2, cy - height / 2, width], "grotesk", 8, color, {
+    rotation: side === "kanan" ? 90 : -90,
+    height,
+    align: "center",
+    weight: "bold",
+  });
+}
+
+/**
+ * Folder tab: map kuning berpunggung datar berisi lima booklet empat halaman.
+ * Nomor (0)–(4) di kolom kanan sampul sejajar dengan lima tab penuh di tepi
+ * luar, dan menjauhi coakan miring di tengah tepi depan.
+ */
+function folderDraft(): Draft {
+  const booklets = FOLDER_SECTIONS_DRAFT.flatMap((s, i) => {
+    const tag = `(${i}) ${s.tag}`;
+    return [
+      sheet(s.color, [
+        text(`(${i})`, [8, 6, 70], "potong", 80, s.ink),
+        text(s.name.toUpperCase(), [8, 36, 78], "potong", 30, s.ink),
+        text("Kumpulan Zine Kota, edisi 01", [8, 86, 78], "mesintik", 9, s.ink),
+        tabLabel(i, tag, s.ink, "kanan"),
+      ]),
+      sheet(s.color, [
+        text(
+          i === 0
+            ? "Indeks huruf A sampai Z: satu huruf, satu kata yang sering kami dengar di lapak zine."
+            : `Seksi ini berisi kreator dari ${s.name}. Satu kreator, satu bentang: profil di kiri, karya di kanan.`,
+          [14, 10, 76],
+          "buku",
+          15,
+          s.ink
+        ),
+        tabLabel(i, tag, s.ink, "kiri"),
+      ]),
+      sheet(PAPER, [
+        text("NAMA KREATOR", [8, 7, 84], "grotesk", 30, INK, { weight: "bold" }),
+        text("@handle", [8, 20, 30], "mesintik", 12, PAPER, { bgColor: INK, align: "center" }),
+        text("Ilustrator dan pembuat zine. Ganti dengan bio singkat: kota, alat favorit, dan zine pertama yang dibuat.", [8, 30, 80], "buku", 16, INK),
+        image(s.art, s.name, [8, 52, 84, 40]),
+      ]),
+      sheet(PAPER, [
+        text(`(${i}) SELESAI`, [8, 80, 60], "grotesk", 14, INK, { weight: "bold" }),
+        text("CC-ZINE / EDT.01", [8, 88, 60], "mesintik", 10, INK),
+      ]),
+    ];
+  });
+  return {
+    title: "Kumpulan Zine Kota",
+    subtitle: "Map berisi lima booklet bertab",
+    pages: [
+      sheet(MUSTARD, [
+        text("KUMPULAN\nZINE KOTA", [6, 5, 58], "potong", 42, INK),
+        text("5 KOTA · 1 MAP", [6, 54, 46], "grotesk", 11, INK, {
+          bgColor: "#df2b1f",
+          weight: "bold",
+        }),
+        text("EDT.01", [6, 82, 46], "potong", 28, INK),
+        ...FOLDER_SECTIONS_DRAFT.map((_, i) =>
+          text(`(${i})`, [68, 5 + i * 20, 24], "grotesk", 22, INK, {
+            align: "right",
+            weight: "bold",
+          })
+        ),
+      ]),
+      sheet(MUSTARD, [
+        text("ISI MAP", [12, 6, 44], "potong", 30, INK),
+        text("Kumpulan Zine Kota\nEdisi 01", [12, 24, 34], "mesintik", 9, INK),
+        ...FOLDER_SECTIONS_DRAFT.map((s, i) =>
+          text(`(${i})  ${s.name}`, [46, 8 + i * 19, 46], "grotesk", 13, INK, {
+            weight: "bold",
+          })
+        ),
+      ]),
+      ...booklets,
+      sheet(PAPER, [
+        text("KREDIT", [8, 7, 76], "potong", 30, INK),
+        text("Desain dan susun: tulis namamu.\nCetak: tulis percetakannya.\nKertas: tulis jenis kertasnya.", [8, 24, 76], "mesintik", 13, INK),
+      ]),
+      sheet(MUSTARD, [
+        text("Kumpulan Zine Kota adalah map berisi lima booklet. Cetak ulang, sebarkan, tukar.", [14, 70, 72], "buku", 13, INK),
+      ]),
+    ],
+  };
+}
+
+/**
+ * Proyek Folder Tab yang jumlah halamannya tidak cocok (misalnya dibuat
+ * sebelum strukturnya lengkap) dilengkapi jadi lima booklet empat halaman.
+ */
+export function normalizeProject(project: ZineProject): ZineProject {
+  if (project.templateId !== "folder-tabs" || isFolderTotal(project.pages.length)) return project;
+  const total = folderTotal(4);
+  const pages = Array.from(
+    { length: total },
+    (_, i) => project.pages[i] ?? blankPage(i, project.templateId, total)
+  );
+  return {
+    ...project,
+    pages: pages.map((p, i) => ({ ...p, label: pageLabel(project.templateId, i, total) })),
+  };
+}
+
 const DRAFTS: Record<ZineTemplateId, () => Draft> = {
   "mini-8": miniDraft,
   "saddle-stitch": bookletDraft,
   "poster-fold": posterDraft,
+  "square-twist": twistDraft,
+  "tulip-fold": tulipDraft,
+  "folder-tabs": folderDraft,
 };
 
 export function blankPage(index: number, template: ZineTemplateId, total: number): ZinePage {
@@ -292,7 +513,7 @@ export function createProject(
     paperStock: template.defaultStock,
     colorMode: "full-color",
     includeBleedMarks: false,
-    includeFoldLines: templateId === "mini-8",
+    includeFoldLines: templateId !== "saddle-stitch" && templateId !== "poster-fold",
     includeOperatorSheet: true,
     pages: blank
       ? Array.from({ length: total }, (_, i) => blankPage(i, templateId, total))
@@ -304,7 +525,7 @@ export function createProject(
     posterBack: {
       ...(blank || !draft.poster ? sheet("#ffffff") : draft.poster),
       id: newId("poster"),
-      label: "Poster",
+      label: template.poster?.label ?? "Poster",
     },
     updatedAt: new Date().toISOString(),
   };

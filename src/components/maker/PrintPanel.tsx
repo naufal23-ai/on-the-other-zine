@@ -4,7 +4,7 @@ import { CircleCheck, TriangleAlert } from "lucide-react";
 import { useEffect, useId, useMemo, useState } from "react";
 import { PrintButton } from "@/components/PrintButton";
 import { SheetPreview } from "@/components/SheetPreview";
-import { impose } from "@/lib/imposition";
+import { impose, sideName } from "@/lib/imposition";
 import { checkProject } from "@/lib/preflight";
 import { preparePage } from "@/lib/render/page";
 import { COLOR_MODES, PAPER_SIZES, PAPER_STOCKS, ZINE_TEMPLATES, describeJob, pageLabel } from "@/lib/templates";
@@ -211,7 +211,7 @@ export function PrintPanel({ project, onChange, onGoToPage }: Props) {
                 onClick={() => setSide(i)}
                 className="tombol tombol-garis min-h-10 px-3 text-sm aria-pressed:border-tinta aria-pressed:bg-tinta aria-pressed:text-kertas-terang"
               >
-                Lembar {s.sheet} {s.face}
+                {sideName(s)}
               </button>
             ))}
           </div>
@@ -260,7 +260,7 @@ export function PrintPanel({ project, onChange, onGoToPage }: Props) {
                   >
                     <strong>
                       {f.pageIndex >= project.pages.length
-                        ? "Poster"
+                        ? (template.poster?.label ?? "Poster")
                         : pageLabel(project.templateId, f.pageIndex, project.pages.length)}
                     </strong>{" "}
                     {f.message}.

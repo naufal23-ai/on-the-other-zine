@@ -3,7 +3,8 @@
 import { useEffect, useMemo, useRef } from "react";
 import { impose, type SheetSide } from "@/lib/imposition";
 import { applyColorPass, context2d } from "@/lib/render/images";
-import { NO_BLEED, zinePageSource } from "@/lib/render/page";
+import { zinePageSource } from "@/lib/render/page";
+import { drawSide } from "@/lib/render/sheet";
 import { drawScissors } from "@/lib/render/stickers";
 import type { ZineProject } from "@/types/zine";
 
@@ -31,10 +32,13 @@ export function SheetPreview({
 
   useEffect(() => {
     let alive = true;
-    const sources = side.cells.map((cell) =>
-      zinePageSource(cell.page === "poster" ? posterBack : pages[cell.page - 1])
+    const sources = new Map(
+      [...new Set(side.cells.map((cell) => cell.page))].map((key) => [
+        key,
+        zinePageSource(key === "poster" ? posterBack : pages[key - 1]),
+      ])
     );
-    Promise.all(sources.map((s) => s.prepare())).then(() => {
+    Promise.all([...sources.values()].map((s) => s.prepare())).then(() => {
       const canvas = ref.current;
       if (!alive || !canvas) return;
       const k = PX_PER_MM * Math.min(1, 420 / g.paperW);
@@ -44,21 +48,7 @@ export function SheetPreview({
       ctx.fillStyle = "#ffffff";
       ctx.fillRect(0, 0, canvas.width, canvas.height);
 
-      side.cells.forEach((cell, i) => {
-        const b = cell.bleed;
-        ctx.save();
-        ctx.beginPath();
-        ctx.rect((cell.x - b.left) * k, (cell.y - b.top) * k, (cell.w + b.left + b.right) * k, (cell.h + b.top + b.bottom) * k);
-        ctx.clip();
-        ctx.translate((cell.x + cell.w / 2) * k, (cell.y + cell.h / 2) * k);
-        ctx.rotate((cell.rotation * Math.PI) / 180);
-        const w = (cell.rotation === 90 ? cell.h : cell.w) * k;
-        const h = (cell.rotation === 90 ? cell.w : cell.h) * k;
-        ctx.translate(-w / 2, -h / 2);
-        const spill = g.bleed * k;
-        sources[i].draw(ctx, w, h, g.bleed ? { top: spill, right: spill, bottom: spill, left: spill } : NO_BLEED);
-        ctx.restore();
-      });
+      drawSide(ctx, side, (page) => sources.get(page), g, k);
       applyColorPass(
         canvas,
         colorMode === "bw-photocopy" ? "bw" : colorMode === "riso-2color" ? "riso" : "full-color"
@@ -74,19 +64,24 @@ export function SheetPreview({
         ctx.stroke();
         ctx.setLineDash([]);
       };
-      if (includeFoldLines && side.cells[0].page !== "poster") {
+      if (includeFoldLines && !(side.face === "belakang" && side.cells[0].page === "poster")) {
         for (const line of side.lines) {
           if (line.kind === "lipat") {
-            stroke(line.x1, line.y1, line.x2, line.y2, 0.35, [1.8, 1.8], "rgba(22,21,19,0.6)");
+            const dash = line.crease === "gunung" ? [3, 1.2, 0.6, 1.2] : [1.8, 1.8];
+            stroke(line.x1, line.y1, line.x2, line.y2, 0.35, dash, "rgba(22,21,19,0.6)");
           } else {
             stroke(line.x1, line.y1, line.x2, line.y2, 0.7, [4, 2], "#161513");
-            drawScissors(ctx, (line.x1 - 9) * k, (line.y1 - 4) * k, 8 * k, "#161513");
+            // Garis gunting dari tepi kertas (kincir, tulip) memotong sisa kertas, tanpa ikon.
+            if (line.y1 === line.y2 && line.x1 > 0) {
+              drawScissors(ctx, (line.x1 - 9) * k, (line.y1 - 4) * k, 8 * k, "#161513");
+            }
           }
         }
       }
       if (g.hasMarks) {
         const [from, to] = [g.bleed, g.bleed + 5];
-        const [l, t, r, b] = [g.trimX, g.trimY, g.trimX + g.trimW, g.trimY + g.trimH];
+        const [l, r] = side.trimEdges ?? [g.trimX, g.trimX + g.trimW];
+        const [t, b] = [g.trimY, g.trimY + g.trimH];
         for (const x of [l, r]) {
           stroke(x, t - to, x, t - from, 0.3, [], "#161513");
           stroke(x, b + from, x, b + to, 0.3, [], "#161513");
@@ -106,7 +101,7 @@ export function SheetPreview({
     <canvas
       ref={ref}
       role="img"
-      aria-label={`Susunan cetak lembar ${side.sheet} sisi ${side.face}: halaman ${side.cells.map((c) => c.page).join(", ")}`}
+      aria-label={`Susunan cetak ${side.group ? `${side.group}, ` : ""}lembar ${side.sheet} sisi ${side.face}: halaman ${[...new Set(side.cells.map((c) => c.page))].join(", ")}`}
       className={`block w-full bg-white ${className}`}
       style={{ aspectRatio: g.paperW / g.paperH }}
     />

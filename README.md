@@ -40,7 +40,7 @@ Saat rilis, isi `NEXT_PUBLIC_SITE_URL` (misalnya `https://domainmu.id`) supaya s
 |---|---|
 | `npm run dev` | Server pengembangan |
 | `npm run build` / `npm start` | Build dan jalankan versi produksi |
-| `npm test` | Tes unit: imposisi & lipatan, suasana, mesin fotokopi, handle & moderasi |
+| `npm test` | Tes unit: imposisi & lipatan, susunan rak & genre, suasana, mesin fotokopi, handle & moderasi |
 | `npm run typecheck` | Pemeriksaan TypeScript |
 
 Untuk mencoba suasana malam di siang hari, pilih ikon bulan di menu.
@@ -53,13 +53,17 @@ src/
     (toko)/            beranda, arsip, lapak, karya, kreator, maker, upload, akun, moderasi, panduan-aman
     (studio)/maker/[id] studio Zine Maker layar penuh
     globals.css        token warna, permukaan toko, suasana malam
+    rak.css            lemari arsip dan zine di tangan (CSS 3D)
   components/
     home/              hero, bagian cetak, rak & lapak di beranda
+    shelf/             lemari buku di /arsip: bilik, buku 3D, zine di tangan
     maker/             studio: kanvas, inspektur, cetak, terbit
     three/             adegan 3D: lembar lipat, mesin fotokopi, flipbook
   lib/
     imposition.ts      urutan halaman di lembar cetak (sumber kebenaran cetak)
     fold.ts            model lipat 3D dari imposisi yang sama
+    shelf.ts           susunan rak: ukuran buku, isi bilik, urutan kota/pembuat/warna/bulan
+    genre.ts           genre rak, dibaca dari tag karya
     print-pdf.ts       PDF siap cetak + Kartu Instruksi Tukang Cetak
     preflight.ts       pemeriksaan sebelum cetak
     moderation.ts      pengelompokan laporan untuk meja moderasi

@@ -46,4 +46,5 @@ Belum ada karya, kreator, atau penjualan nyata. Seluruh isi rak dan lapak bawaan
 - FIRST VIEWPORT: alas potong memenuhi layar dengan garis milimeter; judul guntingan besar di kiri; di kanan satu lembar zine 3D yang benar-benar terlipat ketika penggarisnya digeser; tombol "Mulai bikin zine" tepat di bawah judul.
 - SUASANA: pukul 19.00 sampai 05.00 waktu perangkat, toko berubah jadi kios fotokopi (ruang gelap, neon, hijau scanner #3dff8f, huruf judul Archivo Black bertekstur toner). Hero malam adalah mesin fotokopi 3D: lembar ditaruh, dipindai, keluar di baki, lalu melipat jadi zine; semuanya bisa digeser lewat penggaris. Sakelar Otomatis / Siang / Malam ada di menu. Studio tidak berganti saat sedang dipakai. Warna karya, halaman yang dibaca, dan PDF tidak pernah ikut berubah; sampul hitam-putih hanya efek di rak.
 - SIGNATURE: penggaris lipat. Alat yang sama muncul lagi di studio.
-- Studio, rak, dan lapak memakai mode kerja: pola antarmuka yang akrab, dunia toko hanya di material.
+- RAK ARSIP: lemari buku yang bisa disusuri; zine ditarik dari raknya, dibaca di tangan, lalu dikembalikan. Buku preloved ikut dipajang di antara zine, dan genrenya disaring lewat sekat di atas lemari. Bukan kisi sampul.
+- Studio dan lapak memakai mode kerja: pola antarmuka yang akrab, dunia toko hanya di material.

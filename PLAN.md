@@ -9,6 +9,8 @@ Diperbarui 26 Desember 2026. Kebutuhan produk ada di [PRD.md](PRD.md).
 - [x] Zine Maker: kanvas, filter foto, stiker, coretan, urungkan/ulangi, simpan otomatis, preflight.
 - [x] PDF siap cetak dengan Kartu Instruksi Tukang Cetak.
 - [x] Rak arsip, pembaca halaman, lapak, halaman karya, halaman kreator.
+- [x] Rak arsip jadi lemari buku interaktif: zine ditarik dari rak, dibaca di tangan, dikembalikan; susunannya diuji (`tests/rak.test.ts`).
+- [x] Saringan genre untuk zine dan buku di rak arsip (`tests/genre.test.ts`).
 - [x] Titip karya: unggah PDF/gambar atau terbitkan dari studio; turunkan karya.
 - [x] Akun Supabase (Google / tautan email), RLS, storage per pengguna, tabel laporan.
 - [x] Suasana malam otomatis (kios fotokopi), sakelar di menu, diuji (`tests/suasana.test.ts`).
@@ -29,7 +31,7 @@ Urutan disarankan; tiap tahap bisa dikerjakan terpisah.
 
 - [ ] Cetak ketiga template di fotokopian sungguhan (A4 dan A3), lipat, dan catat hasilnya.
 - [ ] Hubungkan ke proyek Supabase sungguhan: daftar, simpan draf, titip karya, turunkan, laporkan.
-- [ ] Uji Safari (iOS dan macOS) dan Firefox; uji HP Android kelas bawah untuk hero 3D.
+- [ ] Uji Safari (iOS dan macOS) dan Firefox; uji HP Android kelas bawah untuk hero 3D dan rak arsip.
 - [ ] Siapkan cadangan statis bila WebGL tidak tersedia atau terlalu lambat.
 
 ### Tahap 3: Lengkapi celah produk

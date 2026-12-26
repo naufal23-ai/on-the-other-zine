@@ -19,6 +19,8 @@ export type PageDrawer = (
 export interface PageSource {
   draw: PageDrawer;
   prepare: () => Promise<void>;
+  /** Warna latar halaman, untuk mengisi sisa kertas. */
+  background?: string;
 }
 
 export const NO_BLEED: Edges = { top: 0, right: 0, bottom: 0, left: 0 };
@@ -138,5 +140,6 @@ export function zinePageSource(page: ZinePage): PageSource {
   return {
     draw: (ctx, w, h, bleed) => drawZinePage(ctx, page, w, h, bleed),
     prepare: () => preparePage(page),
+    background: page.backgroundColor,
   };
 }

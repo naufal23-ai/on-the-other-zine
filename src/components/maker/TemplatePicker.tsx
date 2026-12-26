@@ -22,7 +22,8 @@ function TemplateRow({ template }: { template: TemplateSpec }) {
     templateId: template.id,
     paperSize: template.defaultSize,
     withMarks: false,
-    pageCount: 8,
+    // Jumlah halaman contohnya sendiri: Folder Tab tidak bisa 8 halaman.
+    pageCount: sample.pages.length,
   });
 
   const start = async (mode: "contoh" | "kosong") => {
@@ -51,11 +52,18 @@ function TemplateRow({ template }: { template: TemplateSpec }) {
           <dt className="text-white/80">Jadinya</dt>
           <dd className="font-semibold">
             {info.finished}
-            {info.poster && `, dibuka jadi poster ${info.poster}`}
+            {info.poster &&
+              `, dibuka jadi ${(template.poster?.label ?? "poster").toLowerCase()} ${info.poster}`}
           </dd>
           <dt className="text-white/80">Alat</dt>
           <dd className="font-semibold">
-            {template.needsCut ? "Gunting" : template.id === "saddle-stitch" ? "Staples" : "Tangan saja"}
+            {template.id === "folder-tabs"
+              ? "Gunting, staples, lem"
+              : template.needsCut
+                ? "Gunting"
+                : template.id === "saddle-stitch"
+                  ? "Staples"
+                  : "Tangan saja"}
           </dd>
         </dl>
         <div className="mt-6 flex flex-wrap gap-3">

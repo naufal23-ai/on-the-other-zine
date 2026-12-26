@@ -394,3 +394,192 @@ save(
    <g transform="translate(118 212) rotate(-17)"><path d="M-40-7L164-3l-8 11L-40 7z" fill="#c9ced3"/><circle cx="-62" cy="16" r="27" fill="none" stroke="${RED}" stroke-width="17"/></g>
    <g transform="translate(118 212) rotate(17)"><path d="M-40 7L164 3l-8-11L-40-7z" fill="#e6e9ec"/><circle cx="-62" cy="-16" r="27" fill="none" stroke="${RED}" stroke-width="17"/></g><circle cx="118" cy="212" r="7" fill="${INK}"/>`
 );
+
+/* ---------- 15. Tambal ban ---------- */
+{
+  const tyre = (x, y, r, rim = PAPER) =>
+    `<circle cx="${x}" cy="${y}" r="${r}" fill="${INK}"/><circle cx="${x}" cy="${y}" r="${f(r * 0.8)}" fill="none" stroke="#4a453d" stroke-width="3" stroke-dasharray="7 6"/><circle cx="${x}" cy="${y}" r="${f(r * 0.52)}" fill="${rim}"/><circle cx="${x}" cy="${y}" r="${f(r * 0.13)}" fill="${INK}"/>`;
+  save(
+    "tambal",
+    `<path d="M0 372h300v52H0z" fill="${BLUE}"/>
+     ${halftone((x, y) => (y < 372 ? (y - 160) / 420 : 0), { color: RED, cell: 6.4, y0: 160, y1: 372 })}
+     <path d="M206 128h10v250h-10z" fill="${INK}"/><rect x="156" y="140" width="112" height="60" fill="${RED}"/><rect x="163" y="147" width="98" height="46" fill="none" stroke="${PAPER}" stroke-width="4"/>
+     <path d="M176 170h44M176 181h28" stroke="${PAPER}" stroke-width="6"/><path d="M228 158l22 12-22 12z" fill="${YELLOW}"/>
+     ${tyre(86, 312, 66)}${tyre(178, 334, 44, PINK)}${tyre(86, 312, 14, YELLOW)}
+     <path d="M222 326h58c10 0 16 8 16 18s-6 18-16 18h-58c-10 0-16-8-16-18s6-18 16-18z" fill="${GREEN}"/><path d="M226 362h10v14h-10zM268 362h10v14h-10z" fill="${INK}"/><circle cx="252" cy="318" r="10" fill="${PAPER}" stroke="${INK}" stroke-width="4"/>
+     <path d="M208 344c-30 4-20 34-52 30s-30-20-58-10" fill="none" stroke="${INK}" stroke-width="5" stroke-linecap="round"/>`,
+    { bg: YELLOW }
+  );
+}
+
+/* ---------- 16. Hujan jam tiga ---------- */
+{
+  const rain = Array.from({ length: 74 }, () => {
+    const x = rnd() * 330;
+    const y = 132 + rnd() * 262;
+    const l = 14 + rnd() * 20;
+    return `M${f(x)} ${f(y)}l${f(-l * 0.28)} ${f(l)}`;
+  }).join("");
+  save(
+    "hujan",
+    `<path d="${rain}" stroke="${BLUE}" stroke-width="3" stroke-linecap="round"/>
+     <path d="M0 386h300v38H0z" fill="${BLUE}"/><ellipse cx="150" cy="392" rx="116" ry="11" fill="#8cc7e8" opacity=".6"/>
+     <path d="M34 268C40 190 96 158 150 158s110 32 116 110c-12-14-30-14-39 0-10-14-28-14-38 0-10-14-29-14-39 0-10-14-29-14-39 0-10-14-28-14-38 0-9-14-27-14-39 0z" fill="${PINK}"/>
+     <path d="M111 268c0-52 14-90 39-110 25 20 39 58 39 110-10-14-29-14-39 0-10-14-29-14-39 0z" fill="${YELLOW}"/>
+     <path d="M150 144v212c0 26-34 26-34 2" fill="none" stroke="${INK}" stroke-width="7" stroke-linecap="round"/>
+     <path d="M196 392v-44c0-16 8-24 20-24s20 8 20 24v44z" fill="${INK}"/><circle cx="216" cy="308" r="15" fill="${INK}"/><path d="M196 344h40v10h-40z" fill="${RED}"/>`,
+    { bg: "#8cc7e8" }
+  );
+}
+
+/* ---------- 17. Kipas angin ---------- */
+{
+  const blades = [0, 1, 2]
+    .map((i) => `<path d="M0 0C-52-18-60-78-14-92 30-98 34-40 0 0z" fill="${[YELLOW, PINK, "#8cc7e8"][i]}" transform="rotate(${i * 120})"/>`)
+    .join("");
+  const cage = Array.from({ length: 24 }, (_, i) => `<path d="M0-26V-112" transform="rotate(${i * 15})"/>`).join("");
+  save(
+    "kipas",
+    `${halftone((x, y) => (Math.hypot(x - 150, y - 246) < 140 ? 0.5 - Math.hypot(x - 150, y - 246) / 320 : 0), { color: BLUE, cell: 7 }).replace(M, "")}
+     <path d="M140 350h20v48h-20z" fill="${PAPER}"/><path d="M84 396h132c8 0 12 6 12 14v14H72v-14c0-8 4-14 12-14z" fill="${RED}"/>
+     <g transform="translate(150 246)">${blades}<g stroke="${PAPER}" stroke-width="2.4" opacity=".85">${cage}</g><circle r="113" fill="none" stroke="${PAPER}" stroke-width="7"/><circle r="72" fill="none" stroke="${PAPER}" stroke-width="2.4"/><circle r="24" fill="${RED}"/><circle r="9" fill="${PAPER}"/></g>`,
+    { bg: INK }
+  );
+}
+
+/* ---------- 18. Halte yang dihapus ---------- */
+save(
+  "halte",
+  `<circle cx="76" cy="206" r="54" fill="${YELLOW}"/>
+   ${halftone((x, y) => (y - 150) / 360, { color: INK, cell: 6, y0: 170, y1: 366 })}
+   <path d="M0 366h300v58H0z" fill="${INK}"/><path d="M0 396h46M78 396h46M156 396h46M234 396h46" stroke="${PAPER}" stroke-width="6"/>
+   <path d="M44 196h196l14 22H30z" fill="${RED}"/><path d="M58 218h9v148h-9zM218 218h9v148h-9z" fill="${PAPER}"/>
+   <path d="M67 236h151v74H67z" fill="#8cc7e8" opacity=".85"/><path d="M96 310l58-74h24l-58 74z" fill="#fff" opacity=".5"/>
+   <path d="M76 324h134v11H76zM88 335h8v31h-8zM190 335h8v31h-8z" fill="${PINK}"/>
+   <path d="M264 176h7v190h-7z" fill="${PAPER}"/><circle cx="267" cy="172" r="25" fill="none" stroke="${PAPER}" stroke-width="5" stroke-dasharray="9 7"/>`,
+  { bg: GREEN }
+);
+
+/* ---------- 19. Tanaman kaleng cat ---------- */
+{
+  const can = (x, y, w, h, c, label) =>
+    `<path d="M${x} ${y}h${w}v${h}q-${w / 2} 12-${w} 0z" fill="${c}"/><ellipse cx="${x + w / 2}" cy="${y}" rx="${w / 2}" ry="8" fill="#5a3a22"/><path d="M${x} ${y + h * 0.3}q${w / 2} 11 ${w} 0v${h * 0.4}q-${w / 2} 11-${w} 0z" fill="${label}"/>`;
+  const leaf = (x, y, r, s, c) => `<path d="M0 0C-26-22-22-66 0-88 22-66 26-22 0 0z" transform="translate(${x} ${y}) rotate(${r}) scale(${s})" fill="${c}"/>`;
+  save(
+    "kaleng",
+    `<path d="M0 372h300v52H0z" fill="${RED}"/><path d="M0 372h300v8H0z" fill="${INK}"/>
+     ${[-52, -18, 20, 54].map((r, i) => leaf(74, 292, r, 1.12, i % 2 ? GREEN : "#2f8f57")).join("")}
+     <path d="M158 300c-6-60 10-90 0-150" stroke="${GREEN}" stroke-width="7" fill="none"/>${[[156, 262, -70], [160, 244, 66], [160, 214, -62], [162, 196, 58], [158, 166, -34], [158, 164, 30]].map(([x, y, r]) => leaf(x, y, r, 0.62, GREEN)).join("")}
+     ${[-64, -36, -8, 22, 50, 72].map((r) => `<path d="M0 0C-5-30-5-60 0-92 5-60 5-30 0 0z" transform="translate(236 306) rotate(${r})" fill="${GREEN}"/>`).join("")}
+     <circle cx="214" cy="226" r="11" fill="${PINK}"/><circle cx="252" cy="222" r="9" fill="${PINK}"/><circle cx="238" cy="206" r="10" fill="${YELLOW}"/>
+     ${can(36, 290, 76, 78, BLUE, PAPER)}${can(126, 300, 64, 68, YELLOW, PINK)}${can(204, 304, 64, 64, PAPER, BLUE)}`,
+    { bg: "#cfe3b4" }
+  );
+}
+
+/* ---------- 20. Layangan putus ---------- */
+save(
+  "layangan",
+  `<circle cx="66" cy="330" r="62" fill="${YELLOW}"/>
+   ${halftone((x, y) => (y - 210) / 420, { color: PINK, cell: 7, y0: 210 })}
+   <path d="M0 390l42-22 30 14 46-32 38 26 52-36 40 28 52-20v76H0z" fill="${GREEN}"/>
+   <g transform="rotate(16 184 214)"><path d="M184 132l66 78-66 100-66-100z" fill="${RED}"/><path d="M184 132l66 78h-66z" fill="${PAPER}"/><path d="M118 210h66v100z" fill="${BLUE}"/><path d="M184 132v178M118 210h132" stroke="${INK}" stroke-width="4"/></g>
+   <path d="M158 308c-22 22 14 32-10 52s-44-6-54 18" fill="none" stroke="${INK}" stroke-width="4"/>
+   <path d="M150 326l-16-10 2 19zM150 326l18 7-9-17zM140 360l-14-13-2 19zM140 360l18 4-6-17z" fill="${PINK}"/>
+   <path d="M176 212C120 262 70 250 26 292" fill="none" stroke="${INK}" stroke-width="2" stroke-dasharray="3 6"/>`,
+  { bg: "#b9a5e3" }
+);
+
+/* ---------- 21. Kamus klakson ---------- */
+save(
+  "klakson",
+  `${halftone((x, y) => 0.62 - Math.hypot(x - 226, y - 262) / 260, { color: INK, cell: 6.4 })}
+   <circle cx="70" cy="318" r="42" fill="${INK}"/><circle cx="58" cy="304" r="12" fill="#57514a"/>
+   <path d="M98 296l34-18 26 44-34 20z" fill="${PAPER}"/><path d="M132 278c44-20 62-52 72-98l62 108c-46-10-80-10-108 34z" fill="${YELLOW}"/>
+   <path d="M132 278c44-20 62-52 72-98l16 28c-14 40-38 66-78 88z" fill="#ffe27a"/>
+   <ellipse cx="235" cy="234" rx="20" ry="62" transform="rotate(-30 235 234)" fill="${INK}"/><ellipse cx="237" cy="233" rx="12" ry="48" transform="rotate(-30 237 233)" fill="${PINK}"/>
+   <path d="M262 176l24-22M280 214l20-4M240 148l6-22" stroke="${PAPER}" stroke-width="9" stroke-linecap="round"/>
+   <path d="M0 388h300v36H0z" fill="${BLUE}"/>`,
+  { bg: "#d93a22" }
+);
+
+/* ---------- 22. Jajanan yang hilang ---------- */
+save(
+  "jajanan",
+  `<path d="M0 340h300v84H0z" fill="${BLUE}"/><path d="M0 340h300v9H0z" fill="${INK}"/>
+   ${halftone((x, y) => (y < 340 ? (y - 130) / 400 : 0), { color: YELLOW, cell: 7, y0: 140, y1: 340 })}
+   <path d="M50 262h64l-14 118H64z" fill="${PAPER}"/><path d="M58 262h10l6 118H64zM82 262h10l-2 118h-10z" fill="${RED}"/>
+   <path d="M44 262c-14-26 6-44 20-38 2-24 38-24 40 0 16-6 32 14 16 38z" fill="#fff7dd"/><path d="M62 250c4-10 12-10 16 0M88 246c4-10 12-10 16 0" stroke="${YELLOW}" stroke-width="5" fill="none"/>
+   <path d="M150 186c0-34 62-34 62 0v104h-62z" fill="${GREEN}"/><path d="M150 236h62v54h-62z" fill="${YELLOW}"/><path d="M176 290h11v62h-11z" fill="#e0b483"/><path d="M162 182c0-14 8-18 14-18" stroke="#fff" stroke-width="6" stroke-linecap="round" fill="none" opacity=".7"/>
+   <circle cx="250" cy="356" r="34" fill="${PAPER}"/><circle cx="250" cy="356" r="24" fill="${RED}"/><circle cx="250" cy="356" r="13" fill="${PAPER}"/><circle cx="250" cy="356" r="5" fill="${INK}"/>`,
+  { bg: PINK }
+);
+
+/* ---------- 23. Surat untuk tukang pos (buku) ---------- */
+{
+  const stamp = (x, y, r, c) =>
+    `<g transform="translate(${x} ${y}) rotate(${r})"><path d="M0 0h44v54H0z" fill="${PAPER}" stroke="${PAPER}" stroke-width="5" stroke-dasharray="5 4"/><path d="M6 6h32v42H6z" fill="${c}"/><circle cx="22" cy="24" r="9" fill="${YELLOW}"/></g>`;
+  save(
+    "pos",
+    `<circle cx="226" cy="196" r="46" fill="${YELLOW}"/>${halftone((x, y) => (y - 190) / 330, { color: PINK, cell: 7, y0: 190 })}
+     <path d="M0 376h300v48H0z" fill="${INK}"/><path d="M0 376h300v7H0z" fill="${YELLOW}"/>
+     <path d="M96 300h22v80H96z" fill="${INK}"/>
+     <path d="M36 246c0-52 74-52 74 0v70H36z" fill="#a92a18"/><path d="M73 207h92c36 0 43 20 43 39v70H110v-70c0-24-14-39-37-39z" fill="${RED}"/>
+     <path d="M52 250h42v9H52z" fill="${INK}"/><path d="M150 214v-54h34v22h-24v32z" fill="${PAPER}"/>
+     <g transform="rotate(-14 214 312)"><path d="M150 274h128v82H150z" fill="${PAPER}"/><path d="M150 274l64 46 64-46" fill="none" stroke="${INK}" stroke-width="4"/><path d="M150 356l48-46M278 356l-48-46" stroke="${INK}" stroke-width="3"/><circle cx="214" cy="322" r="11" fill="${RED}"/></g>
+     ${stamp(24, 146, -9, GREEN)}`,
+    { bg: "#24407c" }
+  );
+}
+
+/* ---------- 24. Kitab sambal (buku) ---------- */
+{
+  const chili = (x, y, r, s, c) =>
+    `<g transform="translate(${x} ${y}) rotate(${r}) scale(${s})"><path d="M0 0c26-10 40 6 44 34 4 30-6 60-30 84 6-34 2-52-8-74C-4 24-10 8 0 0z" fill="${c}"/><path d="M10 10c12 4 20 18 20 40" fill="none" stroke="#fff" stroke-width="5" stroke-linecap="round" opacity=".45"/><path d="M4 2C0-10 4-18 14-24" fill="none" stroke="#7fbf6a" stroke-width="7" stroke-linecap="round"/></g>`;
+  save(
+    "sambal",
+    `<path d="M0 352h300v72H0z" fill="${YELLOW}"/><path d="M0 352h300v8H0z" fill="${INK}"/>
+     ${halftone((x, y) => (y < 352 ? 0.5 - Math.hypot(x - 150, y - 300) / 330 : 0), { color: INK, cell: 6.4, y0: 130, y1: 352 })}
+     ${chili(62, 196, -22, 0.95, RED)}${chili(118, 168, 6, 1.02, "#f2793a")}${chili(176, 186, 26, 0.9, RED)}
+     <path d="M224 150l34 14-52 122-26-12z" fill="#8d8a80"/><path d="M224 150l34 14-6 15-34-14z" fill="#6f6c63"/>
+     <path d="M36 280h228c0 66-46 100-114 100S36 346 36 280z" fill="#55524b"/><path d="M36 280h228c-1 14-4 26-8 36H44c-5-10-7-22-8-36z" fill="#6f6c63"/>
+     <ellipse cx="150" cy="280" rx="114" ry="20" fill="#3b3934"/><ellipse cx="150" cy="284" rx="92" ry="13" fill="${RED}"/><circle cx="118" cy="282" r="4" fill="${YELLOW}"/><circle cx="160" cy="288" r="4" fill="${YELLOW}"/><circle cx="196" cy="281" r="4" fill="${YELLOW}"/>
+     <path d="M112 374h76v14h-76z" fill="#3b3934"/>`,
+    { bg: "#8f1d1a" }
+  );
+}
+
+/* ---------- 25. Detektif becak (buku) ---------- */
+{
+  const wheel = (x, y, r) =>
+    `<circle cx="${x}" cy="${y}" r="${r}" fill="none" stroke="${INK}" stroke-width="8"/>${Array.from({ length: 8 }, (_, i) => { const a = (i * Math.PI) / 8; return `<path d="M${f(x - Math.cos(a) * r)} ${f(y - Math.sin(a) * r)}L${f(x + Math.cos(a) * r)} ${f(y + Math.sin(a) * r)}" stroke="${PAPER}" stroke-width="2"/>`; }).join("")}<circle cx="${x}" cy="${y}" r="7" fill="${YELLOW}"/>`;
+  save(
+    "becak",
+    `<circle cx="238" cy="178" r="36" fill="${YELLOW}"/>${halftone((x, y) => (y - 200) / 420, { color: INK, cell: 7, y0: 200, y1: 372 })}
+     <path d="M0 372h300v52H0z" fill="${INK}"/><path d="M20 396h50M110 396h50M200 396h50" stroke="${PAPER}" stroke-width="7"/>
+     <path d="M188 304l40-86M204 232h46" stroke="${INK}" stroke-width="8" stroke-linecap="round"/><path d="M196 214h38l6 12h-48z" fill="${INK}"/>
+     <path d="M52 196c10-34 40-50 82-50 34 0 56 14 62 40l-16 12H52z" fill="${RED}"/><path d="M84 152c-10 12-16 26-18 46M128 146c-4 14-6 32-6 52M168 156c4 12 6 26 4 42" stroke="${YELLOW}" stroke-width="7" fill="none"/>
+     <path d="M52 196h128v14H52z" fill="${INK}"/><path d="M44 262h144l-14 58H62z" fill="${BLUE}"/><path d="M44 262h144l-3 14H47z" fill="${PAPER}"/><path d="M58 210h8v54h-8zM170 210h8v54h-8z" fill="${INK}"/>
+     <path d="M92 262c0-34 50-34 50 0z" fill="${INK}"/><circle cx="117" cy="228" r="17" fill="#e9b98f"/><path d="M90 222h54l-10-18h-34z" fill="${INK}"/><path d="M84 220h66v6H84z" fill="${INK}"/>
+     ${wheel(82, 340, 34)}${wheel(240, 332, 40)}<path d="M174 312l66 20" stroke="${INK}" stroke-width="7"/>
+     <circle cx="172" cy="246" r="19" fill="#cfeaf5" opacity=".85"/><circle cx="172" cy="246" r="19" fill="none" stroke="${YELLOW}" stroke-width="6"/><path d="M160 262l-14 18" stroke="${YELLOW}" stroke-width="8" stroke-linecap="round"/>`,
+    { bg: "#1d8a86" }
+  );
+}
+
+/* ---------- 26. Panggung belakang gudang (buku) ---------- */
+{
+  const speaker = (x, y, w, h) =>
+    `<path d="M${x} ${y}h${w}v${h}h${-w}z" fill="${INK}"/><path d="M${x + 5} ${y + 5}h${w - 10}v${h - 10}h${10 - w}z" fill="#2a2723"/><circle cx="${x + w / 2}" cy="${y + h * 0.68}" r="${w * 0.34}" fill="#57514a"/><circle cx="${x + w / 2}" cy="${y + h * 0.68}" r="${w * 0.15}" fill="${INK}"/><circle cx="${x + w / 2}" cy="${y + h * 0.26}" r="${w * 0.2}" fill="#57514a"/><circle cx="${x + w / 2}" cy="${y + h * 0.26}" r="${w * 0.08}" fill="${INK}"/>`;
+  save(
+    "panggung",
+    `<path d="M20 132L0 372h120zM280 132l20 240H180z" fill="${PINK}" opacity=".55"/><path d="M150 132L64 372h172z" fill="${YELLOW}" opacity=".5"/>
+     ${halftone((x, y) => (y - 170) / 380, { color: BLUE, cell: 7, y0: 170, y1: 340 })}
+     <path d="M0 340h300v84H0z" fill="${RED}"/><path d="M0 340h300v8H0z" fill="${INK}"/><path d="M0 376h300M0 402h300" stroke="${INK}" stroke-width="3" opacity=".5"/>
+     ${speaker(14, 216, 72, 128)}${speaker(222, 232, 64, 112)}
+     <path d="M150 238v108M120 350h60" stroke="${PAPER}" stroke-width="7" stroke-linecap="round"/><path d="M150 240l-26-20" stroke="${PAPER}" stroke-width="6"/>
+     <g transform="rotate(-38 118 212)"><path d="M108 212h22l-5 46h-12z" fill="${PAPER}"/><circle cx="119" cy="202" r="19" fill="#b9b4a7"/><path d="M101 202h36M104 192h30M104 212h30M112 185v34M126 185v34" stroke="${INK}" stroke-width="2.5"/></g>
+     <path d="M150 350c-30 30 40 34 10 58-24 18-70 4-96 22" fill="none" stroke="${INK}" stroke-width="6" stroke-linecap="round"/>`,
+    { bg: "#35245e" }
+  );
+}

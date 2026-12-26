@@ -10,6 +10,11 @@ export function formatPrice(amount: number | null): string {
   return amount === null ? "Gratis" : rupiah.format(amount).replace(/\s/g, "");
 }
 
+const brief = new Intl.NumberFormat("id-ID", { notation: "compact", maximumFractionDigits: 1 });
+
+/** Harga untuk stiker kecil di punggung buku: 68 rb, 1,2 jt. */
+export const stickerPrice = (amount: number) => brief.format(amount);
+
 export function formatDate(iso: string): string {
   return new Intl.DateTimeFormat("id-ID", {
     day: "numeric",

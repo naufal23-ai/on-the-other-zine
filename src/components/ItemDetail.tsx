@@ -12,7 +12,8 @@ import { KIND_LABELS, formatDate, formatPrice, instagramLink, safeUrl, stockLabe
 import { buildPrintPdf, buildReadingPdf, downloadPdf, printFileName } from "@/lib/print-pdf";
 import { catalogPageSource, readablePages } from "@/lib/render/catalog";
 import { useZineStore } from "@/lib/store";
-import { ZINE_TEMPLATES } from "@/lib/templates";
+import { isFolderTotal } from "@/lib/folder";
+import { ZINE_TEMPLATES, fixedPageCount, hasPosterPage } from "@/lib/templates";
 import type { CatalogItem } from "@/types/zine";
 
 const REPORT_REASONS = [
@@ -220,13 +221,18 @@ function ArchiveActions({ item }: { item: CatalogItem }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   // Yang punya pola lipat diunduh sebagai lembar siap cetak.
-  const posterLast = item.templateId === "poster-fold" && item.pages.length === 9;
+  const fixed = item.templateId ? fixedPageCount(item.templateId) : null;
+  const withPoster = item.templateId !== undefined && hasPosterPage(item.templateId);
+  const posterLast = withPoster && fixed !== null && item.pages.length === fixed + 1;
   const foldable =
     item.templateId !== undefined &&
     (item.templateId === "saddle-stitch"
       ? item.pages.length % 4 === 0
-      : item.pages.length === 8 || posterLast) &&
-    (item.templateId !== "poster-fold" || posterLast);
+      : item.templateId === "folder-tabs"
+        ? isFolderTotal(item.pages.length)
+        : withPoster
+        ? posterLast
+        : item.pages.length === fixed);
 
   if (!item.allowFreeDownload) {
     return (
@@ -254,8 +260,8 @@ function ArchiveActions({ item }: { item: CatalogItem }) {
           withMarks: false,
           withFoldLines: template.needsCut,
           withCard: true,
-          pages: posterLast ? sources.slice(0, 8) : sources,
-          poster: posterLast ? sources[8] : undefined,
+          pages: posterLast && fixed !== null ? sources.slice(0, fixed) : sources,
+          poster: posterLast && fixed !== null ? sources[fixed] : undefined,
         };
         downloadPdf(await buildPrintPdf(job), printFileName(job));
       } else {

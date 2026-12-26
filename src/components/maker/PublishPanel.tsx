@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { ItemForm } from "@/components/ItemForm";
 import { snapshotProject } from "@/lib/publish";
-import { ZINE_TEMPLATES, describeJob } from "@/lib/templates";
+import { ZINE_TEMPLATES, describeJob, hasPosterPage } from "@/lib/templates";
 import type { CatalogItemKind, ZineProject } from "@/types/zine";
 
 const KINDS: Array<{ id: CatalogItemKind; label: string; note: string }> = [
@@ -46,7 +46,7 @@ export function PublishPanel({ project, onDone }: { project: ZineProject; onDone
       <ItemForm
         kind={kind}
         getPages={() => snapshotProject(project)}
-        pageCount={project.pages.length + (project.templateId === "poster-fold" ? 1 : 0)}
+        pageCount={project.pages.length + (hasPosterPage(project.templateId) ? 1 : 0)}
         initial={{
           title: project.title,
           tagline: project.subtitle,

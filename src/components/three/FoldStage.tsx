@@ -11,12 +11,21 @@ import {
   type Group,
   type Texture,
 } from "three";
-import { createFoldModel, foldPose, type FoldModel, type PanelFace, type Vec3 } from "@/lib/fold";
+import {
+  createFoldModel,
+  foldPose,
+  type FoldModel,
+  type PanelFace,
+  type TextureKey,
+  type Vec3,
+  usesSheetTextures,
+} from "@/lib/fold";
+import { TAB_DEPTH, folderCutaways, isFolderTotal, isWidePage } from "@/lib/folder";
 import type { PageSource } from "@/lib/render/page";
 import type { ZineTemplateId } from "@/types/zine";
-import { pageTexture, posterTexture } from "./textures";
+import { pageTexture, posterTexture, sheetSideTexture } from "./textures";
 
-export type TextureMap = Map<number | "poster", Texture>;
+export type TextureMap = Map<TextureKey, Texture>;
 
 interface PanelGeometry {
   front: BufferGeometry;
@@ -84,6 +93,8 @@ export function Sheet({
     () => model.panels.map((p) => createPanel(p.front, p.back)),
     [model]
   );
+  // Panel yang sedang memudar (kartu sampul Lipat Kincir).
+  const opacity = useMemo(() => foldPose(model, t).opacity, [model, t]);
 
   useEffect(
     () => () =>
@@ -116,7 +127,7 @@ export function Sheet({
       }
     }
     const mid = min.map((v, i) => (v + max[i]) / 2);
-    const sheetWidth = model.template === "saddle-stitch" ? 2 : 4;
+    const sheetWidth = model.template === "saddle-stitch" || model.template === "folder-tabs" ? 2 : 4;
     // Zine yang sudah terlipat boleh membesar, tapi tetap terasa lebih kecil.
     const flat = (viewport.width * 0.84) / sheetWidth;
     let [low, scale] = [0, flat * (sheetWidth === 2 ? 1.25 : 2.1)];
@@ -174,30 +185,37 @@ export function Sheet({
 
   useEffect(() => invalidate(), [textures, invalidate]);
 
-  const material = (face: PanelFace, side: typeof FrontSide | typeof BackSide) => {
+  const material = (face: PanelFace, side: typeof FrontSide | typeof BackSide, alpha: number) => {
     const map = face.page === null ? null : (textures.get(face.page) ?? null);
     return (
       <meshLambertMaterial
-        key={map ? map.uuid : "kosong"}
+        key={`${map ? map.uuid : "kosong"}-${alpha < 1}`}
         map={map}
         color={map ? "#ffffff" : "#f7f2e6"}
         side={side}
+        // Folder Tab: bagian bening di tekstur adalah kertas yang sudah dipotong.
+        alphaTest={model.template === "folder-tabs" ? 0.5 : 0}
+        transparent={alpha < 1}
+        opacity={alpha}
       />
     );
   };
 
   return (
     <group ref={group}>
-      {model.panels.map((panel, i) => (
-        <group key={panel.id}>
-          <mesh geometry={panels[i].front} castShadow frustumCulled={false}>
-            {material(panel.front, FrontSide)}
-          </mesh>
-          <mesh geometry={panels[i].back} frustumCulled={false}>
-            {material(panel.back, BackSide)}
-          </mesh>
-        </group>
-      ))}
+      {model.panels.map((panel, i) => {
+        const alpha = opacity?.[i] ?? 1;
+        return (
+          <group key={panel.id} visible={alpha > 0}>
+            <mesh geometry={panels[i].front} castShadow={alpha === 1} frustumCulled={false}>
+              {material(panel.front, FrontSide, alpha)}
+            </mesh>
+            <mesh geometry={panels[i].back} frustumCulled={false}>
+              {material(panel.back, BackSide, alpha)}
+            </mesh>
+          </group>
+        );
+      })}
       {model.template === "saddle-stitch" && (
         <group ref={staples} visible={false}>
           {[-0.36, 0.36].map((y) => (
@@ -226,6 +244,7 @@ export interface FoldStageProps {
 
 /** Memuat tekstur semua halaman; peta kosong berarti belum siap. */
 export function useSheetTextures(
+  template: ZineTemplateId,
   pages: PageSource[],
   poster: PageSource | undefined,
   aspect: number,
@@ -239,19 +258,36 @@ export function useSheetTextures(
     let alive = true;
     const made: Texture[] = [];
     const width = pages.length > 12 ? 384 : 512;
+    // Folder Tab: halaman lebar punya aspek sendiri dan bagian terbuang yang bening.
+    const folder = template === "folder-tabs" && isFolderTotal(pages.length);
     (async () => {
       const map: TextureMap = new Map();
       await Promise.all([
         ...pages.map(async (source, i) => {
-          const texture = await pageTexture(source, aspect, width);
+          const wide = folder && isWidePage(i, pages.length);
+          const texture = await pageTexture(
+            source,
+            wide ? aspect * (1 + TAB_DEPTH) : aspect,
+            width,
+            folder ? folderCutaways(i, pages.length) : []
+          );
           made.push(texture);
           map.set(i + 1, texture);
         }),
         poster &&
+          !usesSheetTextures(template) &&
           posterTexture(poster, aspect * 2, 1600).then((texture) => {
             made.push(texture);
             map.set("poster", texture);
           }),
+        // Lipat Kincir dan Tulip memakai kedua sisi lembar cetak apa adanya.
+        ...(usesSheetTextures(template)
+          ? (["lembar-depan", "lembar-belakang"] as const).map(async (key, side) => {
+              const texture = await sheetSideTexture(template, side, pages, poster, 1400);
+              made.push(texture);
+              map.set(key, texture);
+            })
+          : []),
       ]);
       if (!alive) {
         made.forEach((m) => m.dispose());
@@ -264,7 +300,7 @@ export function useSheetTextures(
       alive = false;
       made.forEach((m) => m.dispose());
     };
-  }, [pages, poster, aspect]);
+  }, [template, pages, poster, aspect]);
 
   return textures;
 }
@@ -311,7 +347,7 @@ export default function FoldStage({
     () => createFoldModel(template, aspect, pages.length),
     [template, aspect, pages.length]
   );
-  const textures = useSheetTextures(pages, poster, aspect, onReady);
+  const textures = useSheetTextures(template, pages, poster, aspect, onReady);
   const { spin, handlers } = useSpin();
 
   return (

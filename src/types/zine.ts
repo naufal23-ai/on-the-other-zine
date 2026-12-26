@@ -1,4 +1,10 @@
-export type ZineTemplateId = "mini-8" | "saddle-stitch" | "poster-fold";
+export type ZineTemplateId =
+  | "mini-8"
+  | "saddle-stitch"
+  | "poster-fold"
+  | "square-twist"
+  | "tulip-fold"
+  | "folder-tabs";
 
 export type PaperSizeId = "A4" | "A3" | "A3+";
 
@@ -101,7 +107,7 @@ export interface ZineProject {
   includeFoldLines: boolean;
   includeOperatorSheet: boolean;
   pages: ZinePage[];
-  posterBack: ZinePage; // digunakan khusus oleh Poster-Fold / Cross-Fold Zine
+  posterBack: ZinePage; // poster Poster Lipat, atau bentang dalam Lipat Kincir/Tulip
   updatedAt: string;
 }
 
@@ -224,6 +230,10 @@ export interface TemplateSpec {
   defaultSize: PaperSizeId;
   defaultStock: PaperStockId;
   pageLabels?: string[];
+  /** Halaman besar selembar penuh: poster, atau bentang dalam. */
+  poster?: { label: string; short: string };
+  /** Penyelesaian untuk tukang cetak bila ada yang digunting. */
+  cutNote?: string;
   foldingSteps: string[];
   printerNotes: string[];
 }

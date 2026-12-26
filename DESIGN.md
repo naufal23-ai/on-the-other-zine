@@ -117,7 +117,7 @@ Setiap bagian situs adalah satu permukaan nyata di toko zine: alas potong hijau 
 
 Pukul 19.00 sampai 05.00 waktu perangkat, toko yang sama berubah jadi **kios fotokopi jam 2 pagi**: ruang gelap, kertas fotokopian bertitik toner, rak besi, satu warna aksi hijau pemindai, dan huruf judul bertekstur toner. Token warnanya sama, hanya nilainya yang ditukar, jadi setiap halaman ikut berubah tanpa kode terpisah.
 
-Halaman kerja (studio, rak, lapak, formulir) memakai pola antarmuka yang akrab. Dunia toko hanya hadir lewat material, tidak lewat tata letak yang aneh.
+Halaman kerja (studio, lapak, formulir) memakai pola antarmuka yang akrab. Dunia toko hanya hadir lewat material, tidak lewat tata letak yang aneh. Rak arsip pengecualiannya: di sana raknya sendiri yang jadi antarmuka, sedangkan pencarian dan pilihan susunan tetap memakai pola akrab.
 
 **Key Characteristics:**
 - Permukaan fisik, bukan kartu: alas potong, terpal, meja kasir, rak.
@@ -241,8 +241,24 @@ Bilah atas berlatar kertas; tautan "Bikin zine", "Rak arsip", "Lapak", "Titip ka
 ### Penggaris lipat (signature)
 Penggaris kuning dengan garis ukur hitam; pegangannya balok riso dengan satu garis tengah. Menggeser penggaris memajukan animasi lipat atau mesin fotokopi; label tahap di bawahnya bisa diklik. Muncul di hero dan di dialog "Coba lipat" studio. Tombol putar di sebelahnya memutar animasi otomatis.
 
+### Lemari arsip (signature)
+Lemari kayu (malam: rak besi dengan neon di bawah tiap papan) yang dibagi jadi bilik. Satu bilik memuat paling banyak empat zine: satu menghadap depan, sisanya tampak punggungnya, dan yang terakhir bersandar bila masih ada ruang. Papan nama kasir di sudut kiri atas menyebut kelompoknya. Bibir papannya polos, tanpa label judul.
+- **Buku:** tinggi dan lebar mengikuti template dan proporsi halaman, tebal punggung mengikuti ketebalan kertas. Jilid terlihat di punggung: staples, pita warna untuk zine lipat, lakban hitam untuk unggahan tanpa template, garis ganda dan stiker harga untuk buku preloved.
+- **Sekat genre:** kartu karton yang berdiri di atas lemari, masing-masing dengan jumlah isinya. Yang dipilih naik dan berwarna kasir. Tempatnya tidak pernah bergeser; genre yang sedang kosong memudar. Bila tidak muat, sekatnya bertumpuk jadi dua baris; di HP deretnya digeser mendatar.
+- **Menyusuri:** buku di bawah tetikus, jari, atau fokus berputar menghadap depan (560ms) dan yang lain merapat.
+- **Mengambil:** buku terbang dari tempatnya ke tengah layar, raknya meredup, dan tempatnya di rak kosong sampai dikembalikan. Aksi utamanya satu: Buka zinenya, lalu Balik halaman, lalu Tutup sampulnya.
+- **Tempat kosong:** diisi alat toko dan satu zine polos "zinemu di sini?" yang menuju Titip karya.
+- **Kinerja:** hanya `transform` dan `opacity` yang bergerak saat zine terbang; sampul digambar sekali sebagai gambar kecil; bilik yang jauh dari layar tidak digambar.
+
 ### Mesin fotokopi 3D (malam)
 Hero malam: mesin 3D dengan tutup berengsel, kaca, tiga laci (A4, F4, A3), baki samping, layar penghitung, tombol mulai hijau yang bisa dipencet. Lampu pemindai menyapu seluruh hero dan meninggalkan salinan hijau di judul. Semua gerak dihitung dari satu nilai 0–1, jadi penggaris bisa memutarnya maju dan mundur.
+
+### Meja titip karya (malam)
+Di malam hari halaman Titip karya jadi meja kios fotokopi di bawah lampu neon (`src/app/titip.css`); tampilan siangnya tidak berubah.
+- **Panel jenis:** enam tombol mesin; yang dipilih tertekan, jadi kertas terang, dan lampunya hijau.
+- **Mesin:** area unggah dilihat dari atas. Garis bentuk di kaca mengikuti jenis barang; setelah berkas masuk, tiga halaman pertama tampak di kaca dan semuanya keluar di baki bawah.
+- **Lampu pemindai:** menyapu saat kursor atau berkas berada di atas mesin, bolak-balik selama berkas dibuka, dan sekali saat halaman masuk. Diam kalau pengunjung minta gerak dikurangi.
+- **Nota:** formulirnya kertas fotokopian (`.selalu-terang`) dengan ujung sobekan bergerigi.
 
 ## Do's and Don'ts
 

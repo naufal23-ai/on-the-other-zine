@@ -18,14 +18,30 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Dialog } from "@/components/Dialog";
 import { FoldDemo } from "@/components/FoldDemo";
 import { PageCanvas } from "@/components/PageCanvas";
-import { pageSizeMm, posterSizeMm } from "@/lib/imposition";
+import { pageSizeAt, posterSizeMm } from "@/lib/imposition";
 import { importImage } from "@/lib/import-files";
 import { ensureFonts } from "@/lib/render/fonts";
 import { zinePageSource } from "@/lib/render/page";
 import { STICKERS } from "@/lib/render/stickers";
-import { blankPage, newId } from "@/lib/starter";
+import {
+  FOLDER_SECTION_PAGES,
+  folderGuides,
+  folderTotal,
+  isFolderTotal,
+  resizeFolderPages,
+  sectionPageCount,
+} from "@/lib/folder";
+import { blankPage, newId, normalizeProject } from "@/lib/starter";
 import { useZineStore } from "@/lib/store";
-import { BOOKLET_PAGE_COUNTS, ZINE_TEMPLATES, pageLabel } from "@/lib/templates";
+import {
+  BOOKLET_PAGE_COUNTS,
+  ZINE_TEMPLATES,
+  canSwapPages,
+  hasPosterPage,
+  pageLabel,
+} from "@/lib/templates";
+import { tulipGuides } from "@/lib/tulip";
+import { twistGuides } from "@/lib/twist";
 import type { CanvasElement, StickerKind, ZinePage, ZineProject } from "@/types/zine";
 import { ElementInspector, PageInspector, Swatches, describeElement } from "./Inspector";
 import { PrintPanel } from "./PrintPanel";
@@ -77,7 +93,8 @@ function Thumb({
 }
 
 export function Studio({ initial }: { initial: ZineProject }) {
-  const { project, change, undo, redo, canUndo, canRedo } = useProject(initial);
+  const start = useMemo(() => normalizeProject(initial), [initial]);
+  const { project, change, undo, redo, canUndo, canRedo } = useProject(start);
   const { saveDraft, saveDraftToAccount, user } = useZineStore();
   const [pageIndex, setPageIndex] = useState(0);
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -91,7 +108,7 @@ export function Studio({ initial }: { initial: ZineProject }) {
   const fileInput = useRef<HTMLInputElement>(null);
 
   const template = ZINE_TEMPLATES[project.templateId];
-  const hasPoster = project.templateId === "poster-fold";
+  const hasPoster = hasPosterPage(project.templateId);
   const lastIndex = project.pages.length - 1 + (hasPoster ? 1 : 0);
   const index = Math.min(pageIndex, lastIndex);
   const isPoster = index >= project.pages.length;
@@ -99,11 +116,33 @@ export function Studio({ initial }: { initial: ZineProject }) {
   const size = useMemo(
     () =>
       isPoster
-        ? posterSizeMm(project.paperSize, project.includeBleedMarks)
-        : pageSizeMm(project.templateId, project.paperSize, project.includeBleedMarks),
-    [isPoster, project.paperSize, project.includeBleedMarks, project.templateId]
+        ? posterSizeMm(project.paperSize, project.includeBleedMarks, project.templateId)
+        : pageSizeAt(project.templateId, project.paperSize, project.includeBleedMarks, index, project.pages.length),
+    [isPoster, index, project.paperSize, project.includeBleedMarks, project.templateId, project.pages.length]
   );
-  const pageMm = pageSizeMm(project.templateId, project.paperSize, project.includeBleedMarks);
+  const total = project.pages.length;
+  const isFolder = project.templateId === "folder-tabs" && isFolderTotal(total);
+  /** Lipat Tulip dan Folder Tab punya halaman berbentuk lain; ukurannya dihitung per halaman. */
+  const thumbAspect = (i: number) => {
+    const mm =
+      i >= total
+        ? posterSizeMm(project.paperSize, project.includeBleedMarks, project.templateId)
+        : pageSizeAt(project.templateId, project.paperSize, project.includeBleedMarks, i, total);
+    return mm.w / mm.h;
+  };
+  // Lipat Kincir dan Tulip: tunjukkan di mana lipatan dan potongan sampul jatuh.
+  const guides = useMemo(() => {
+    if (project.templateId === "square-twist") {
+      return twistGuides(isPoster ? "bentang" : index === 0 ? "sampul-depan" : "sampul-belakang");
+    }
+    if (project.templateId === "tulip-fold") {
+      const targets = ["sampul-depan", "sampul-belakang", "bentang-luar"] as const;
+      return tulipGuides(isPoster ? "bentang-dalam" : targets[index]);
+    }
+    // Folder Tab: arsir bagian yang terbuang di jalur tab dan coakan.
+    if (isFolder) return folderGuides(index, total);
+    return undefined;
+  }, [project.templateId, isPoster, index, isFolder, total]);
   const selected = page.elements.find((el) => el.id === selectedId) ?? null;
 
   useEffect(() => {
@@ -340,6 +379,33 @@ export function Studio({ initial }: { initial: ZineProject }) {
     goTo(Math.min(index, count - 1));
   };
 
+  const resizeFolder = (perSection: number) => {
+    const next = folderTotal(perSection);
+    change((p) => {
+      const pages = resizeFolderPages(p.pages, perSection, () => blankPage(0, p.templateId, next));
+      return {
+        ...p,
+        pages: pages.map((pg, i) => ({ ...pg, label: pageLabel(p.templateId, i, next) })),
+      };
+    });
+    // Nomor halaman bergeser; kembali ke sampul supaya tidak tersasar.
+    goTo(0);
+  };
+
+  const pageCount =
+    project.templateId === "saddle-stitch"
+      ? { value: total, options: BOOKLET_PAGE_COUNTS, onChange: resizeBooklet }
+      : isFolder
+        ? {
+            value: sectionPageCount(total),
+            options: FOLDER_SECTION_PAGES,
+            onChange: resizeFolder,
+            label: "Halaman per booklet",
+            describe: (n: number) => `${n} halaman per booklet, ${folderTotal(n)} total`,
+            note: "Kelima booklet sama tebal. Halaman ditambah atau dibuang sebelum sampul belakang tiap booklet.",
+          }
+        : undefined;
+
   const inspector = selected ? (
     <ElementInspector
       el={selected}
@@ -352,17 +418,14 @@ export function Studio({ initial }: { initial: ZineProject }) {
     <PageInspector
       page={page}
       isPoster={isPoster}
-      canMoveLeft={index > 0}
-      canMoveRight={index < project.pages.length - 1}
+      // Halaman yang bentuknya lain (bentang luar tulip, halaman lebar folder) tidak bisa ditukar.
+      canMoveLeft={!isPoster && canSwapPages(project.templateId, index, index - 1, total)}
+      canMoveRight={!isPoster && canSwapPages(project.templateId, index, index + 1, total)}
       onBackground={(backgroundColor) => editPage((p) => ({ ...p, backgroundColor }), "latar")}
       onMove={swapPage}
       onClear={() => editPage((p) => ({ ...p, elements: [] }))}
       onSelect={setSelectedId}
-      pageCount={
-        project.templateId === "saddle-stitch"
-          ? { value: project.pages.length, options: BOOKLET_PAGE_COUNTS, onChange: resizeBooklet }
-          : undefined
-      }
+      pageCount={pageCount}
     />
   );
 
@@ -476,6 +539,7 @@ export function Studio({ initial }: { initial: ZineProject }) {
             <Stage
               page={page}
               sizeMm={size}
+              guides={guides}
               selectedId={selectedId}
               editingId={editingId}
               pen={tool === "coret" ? pen : null}
@@ -550,10 +614,10 @@ export function Studio({ initial }: { initial: ZineProject }) {
           <nav aria-label="Halaman" className={`overflow-x-auto bg-kertas-terang/95 px-2 py-1.5 ${sheetOpen ? "max-lg:hidden" : ""}`}>
             <div className="mx-auto flex w-max items-end gap-0.5">
               {project.pages.map((p, i) => (
-                <Thumb key={p.id} page={p} aspect={pageMm.w / pageMm.h} active={i === index} number={String(i + 1)} onPick={() => goTo(i)} />
+                <Thumb key={p.id} page={p} aspect={thumbAspect(i)} active={i === index} number={String(i + 1)} onPick={() => goTo(i)} />
               ))}
               {hasPoster && (
-                <Thumb page={project.posterBack} aspect={pageMm.w / pageMm.h} active={isPoster} number="Poster" onPick={() => goTo(project.pages.length)} />
+                <Thumb page={project.posterBack} aspect={thumbAspect(project.pages.length)} active={isPoster} number={template.poster?.short ?? "Poster"} onPick={() => goTo(project.pages.length)} />
               )}
             </div>
           </nav>

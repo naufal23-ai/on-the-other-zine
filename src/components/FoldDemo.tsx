@@ -8,7 +8,7 @@ import { COPIER_STAGES } from "@/lib/copier";
 import { createFoldModel } from "@/lib/fold";
 import { pageSizeMm } from "@/lib/imposition";
 import { zinePageSource } from "@/lib/render/page";
-import { ZINE_TEMPLATES } from "@/lib/templates";
+import { ZINE_TEMPLATES, hasPosterPage } from "@/lib/templates";
 import type { ZineProject } from "@/types/zine";
 
 const FoldStage = dynamic(() => import("@/components/three/FoldStage"), {
@@ -46,7 +46,7 @@ export function FoldDemo({ project, stageClassName = "", autoplay = false, tone 
   const { templateId, paperSize, includeBleedMarks } = project;
   const pages = useMemo(() => project.pages.map(zinePageSource), [project.pages]);
   const poster = useMemo(
-    () => (templateId === "poster-fold" ? zinePageSource(project.posterBack) : undefined),
+    () => (hasPosterPage(templateId) ? zinePageSource(project.posterBack) : undefined),
     [templateId, project.posterBack]
   );
   const size = pageSizeMm(templateId, paperSize, includeBleedMarks);

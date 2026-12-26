@@ -7,6 +7,7 @@ import { EDITOR_FONTS } from "@/lib/render/fonts";
 import { context2d } from "@/lib/render/images";
 import { NO_BLEED, drawZinePage, elementHeight, preparePage } from "@/lib/render/page";
 import { layoutText } from "@/lib/render/text";
+import type { EditorGuide } from "@/lib/twist";
 import type { CanvasElement, DoodleCanvasElement, ZinePage } from "@/types/zine";
 
 export interface Pen {
@@ -17,6 +18,8 @@ export interface Pen {
 interface Props {
   page: ZinePage;
   sizeMm: { w: number; h: number };
+  /** Garis lipat dan area tertimpa, hanya tampil di editor. */
+  guides?: EditorGuide[];
   selectedId: string | null;
   editingId: string | null;
   pen: Pen | null;
@@ -50,9 +53,39 @@ const rotate = (p: Point, rad: number): Point => ({
   y: p.x * Math.sin(rad) + p.y * Math.cos(rad),
 });
 
+const GUIDE_STYLE: Record<EditorGuide["style"], React.SVGProps<SVGPolylineElement>> = {
+  lembah: { stroke: "#1b4bb8", strokeDasharray: "7 4", fill: "none" },
+  gunung: { stroke: "#d93a22", strokeDasharray: "9 3 2 3", fill: "none" },
+  sambungan: { stroke: "rgb(22 21 19 / 0.45)", strokeDasharray: "3 3", fill: "none" },
+  tertutup: { stroke: "rgb(27 75 184 / 0.5)", strokeDasharray: "2 3", fill: "rgb(27 75 184 / 0.13)" },
+  terbuang: { stroke: "#161513", strokeDasharray: "5 3", fill: "rgb(217 58 34 / 0.22)" },
+};
+
+function GuideLayer({ guides }: { guides: EditorGuide[] }) {
+  return (
+    <svg
+      aria-hidden="true"
+      viewBox="0 0 100 100"
+      preserveAspectRatio="none"
+      className="pointer-events-none absolute inset-0 size-full overflow-visible"
+    >
+      {guides.map((guide, i) => {
+        const points = guide.points.map(([x, y]) => `${x},${y}`).join(" ");
+        const style = { ...GUIDE_STYLE[guide.style], strokeWidth: 1.4, vectorEffect: "non-scaling-stroke" as const };
+        return guide.closed ? (
+          <polygon key={i} points={points} {...(style as React.SVGProps<SVGPolygonElement>)} />
+        ) : (
+          <polyline key={i} points={points} {...style} />
+        );
+      })}
+    </svg>
+  );
+}
+
 export function Stage({
   page,
   sizeMm,
+  guides,
   selectedId,
   editingId,
   pen,
@@ -68,7 +101,7 @@ export function Stage({
   const canvas = useRef<HTMLCanvasElement>(null);
   const gesture = useRef<Gesture | null>(null);
   const [room, setRoom] = useState({ w: 0, h: 0 });
-  const [guides, setGuides] = useState<{ x: number[]; y: number[] }>({ x: [], y: [] });
+  const [snapLines, setSnapLines] = useState<{ x: number[]; y: number[] }>({ x: [], y: [] });
   const [ink, setInk] = useState<Point[]>([]);
   const [prepared, setPrepared] = useState(0);
 
@@ -201,7 +234,7 @@ export function Stage({
     };
     const x = settle(cx, box.w / 2, xs);
     const y = settle(cy, box.h / 2, ys);
-    setGuides({ x: x.line === null ? [] : [x.line], y: y.line === null ? [] : [y.line] });
+    setSnapLines({ x: x.line === null ? [] : [x.line], y: y.line === null ? [] : [y.line] });
     return { cx: cx + x.shift, cy: cy + y.shift };
   };
 
@@ -221,7 +254,7 @@ export function Stage({
     if (g.kind === "move") {
       const dx = p.x - g.start.x;
       const dy = p.y - g.start.y;
-      if (Math.hypot(dx, dy) < 3 && guides.x.length + guides.y.length === 0) return;
+      if (Math.hypot(dx, dy) < 3 && snapLines.x.length + snapLines.y.length === 0) return;
       const { cx, cy } = e.altKey
         ? { cx: g.box.cx + dx, cy: g.box.cy + dy }
         : snap(g.id, g.box, g.box.cx + dx, g.box.cy + dy);
@@ -278,7 +311,7 @@ export function Stage({
   const endGesture = () => {
     const g = gesture.current;
     gesture.current = null;
-    setGuides({ x: [], y: [] });
+    setSnapLines({ x: [], y: [] });
     if (g?.kind !== "draw" || !pen || ink.length === 0) return;
     const xs = ink.map((p) => p.x);
     const ys = ink.map((p) => p.y);
@@ -340,10 +373,11 @@ export function Stage({
             bottom: `${(SAFE_MM / sizeMm.h) * 100}%`,
           }}
         />
-        {guides.x.map((x) => (
+        {guides && <GuideLayer guides={guides} />}
+        {snapLines.x.map((x) => (
           <span key={`x${x}`} aria-hidden="true" className="pointer-events-none absolute inset-y-0 w-px bg-terpal shadow-[0_0_0_0.5px_white]" style={{ left: x }} />
         ))}
-        {guides.y.map((y) => (
+        {snapLines.y.map((y) => (
           <span key={`y${y}`} aria-hidden="true" className="pointer-events-none absolute inset-x-0 h-px bg-terpal shadow-[0_0_0_0.5px_white]" style={{ top: y }} />
         ))}
 

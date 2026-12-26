@@ -58,10 +58,14 @@ Status: ✅ sudah ada · 🟡 ada tetapi belum diuji di kondisi nyata · ⬜ bel
 
 ### 4.3 Rak arsip (`/arsip`) dan halaman karya (`/karya/[slug]`)
 
-- ✅ Rak dengan sampul, saring per jenis, pencarian.
+- ✅ Rak berupa lemari buku 3D: punggung buku disusuri dengan tetikus, jari, atau tombol panah; buku yang dilewati berputar memperlihatkan sampulnya.
+- ✅ Zine yang dipilih keluar dari rak ke tangan: diputar, dibuka, dibalik halamannya, lalu dikembalikan ke tempatnya. Alamatnya bisa dibagikan (`/arsip?ambil=slug`).
+- ✅ Rak disusun ulang menurut kota, pembuat, warna sampul, atau bulan; pencarian.
+- ✅ Saringan genre dan isi rak (zine atau buku). Genre dibaca dari tag, dipilih di formulir titip karya, dan ikut di alamat (`/arsip?genre=puisi&isi=buku`).
+- ✅ Buku preloved dari lapak ikut dipajang: harganya di punggung, keterangan penjualnya di sampul belakang. Isinya tidak dibaca di situs.
 - ✅ Pembaca halaman (flipbook) untuk zine arsip; karya berbayar hanya menampilkan halaman pratinjau.
 - ✅ Laporkan konten.
-- **Terima bila:** isi penuh zine berbayar tidak pernah tersimpan di server (dijaga juga oleh constraint database).
+- **Terima bila:** isi penuh zine berbayar tidak pernah tersimpan di server (dijaga juga oleh constraint database); semua zine di rak bisa dipilih dan dibaca hanya dengan keyboard.
 
 ### 4.4 Lapak (`/lapak`)
 

@@ -5,16 +5,10 @@ import dynamic from "next/dynamic";
 import { useCallback, useMemo, useRef, useState } from "react";
 import { A_SERIES } from "@/components/ItemCover";
 import { PageCanvas } from "@/components/PageCanvas";
-import { catalogPageSource } from "@/lib/render/catalog";
+import { catalogPageSource, pageSpeech } from "@/lib/render/catalog";
 import type { CatalogPage } from "@/types/zine";
 
 const FlipBook = dynamic(() => import("@/components/three/FlipBook"), { ssr: false });
-
-/** Teks halaman untuk pembaca layar, kalau halamannya bukan gambar. */
-function spoken(page: CatalogPage): string {
-  const text = [page.heading, page.body, page.caption].filter(Boolean).join(". ");
-  return text ? `${page.label}. ${text}` : page.label;
-}
 
 export function ZineReader({ pages, title }: { pages: CatalogPage[]; title: string }) {
   const [mode, setMode] = useState<"buku" | "halaman">("buku");
@@ -92,7 +86,7 @@ export function ZineReader({ pages, title }: { pages: CatalogPage[]; title: stri
               <PageCanvas
                 source={sources[single]}
                 aspect={pages[single].aspect ?? aspect}
-                label={spoken(pages[single])}
+                label={pageSpeech(pages[single])}
                 background={pages[single].bgColor}
               />
             </div>
@@ -110,7 +104,7 @@ export function ZineReader({ pages, title }: { pages: CatalogPage[]; title: stri
           </button>
           <p aria-live="polite" className="ml-2 text-sm tabular-nums">
             {counter}
-            {book && <span className="sr-only">. {visible.map(spoken).join(" ")}</span>}
+            {book && <span className="sr-only">. {visible.map(pageSpeech).join(" ")}</span>}
           </p>
         </div>
         <button type="button" onClick={switchMode} className="tombol tombol-garis border-white/60">

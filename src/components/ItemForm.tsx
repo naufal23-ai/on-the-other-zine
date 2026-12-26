@@ -4,6 +4,8 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useId, useState } from "react";
 import { normalizeWhatsapp, safeUrl, slugify } from "@/lib/format";
+import { GENRES, readTags } from "@/lib/genre";
+import { isBook, onShelf } from "@/lib/shelf";
 import { useZineStore } from "@/lib/store";
 import type {
   BookCondition,
@@ -107,11 +109,7 @@ export function ItemForm({ kind, getPages, pageCount, initial = {}, onPublished 
           instagram,
           externalPayUrl: safeUrl(link) ?? undefined,
         },
-        tags: get("tags")
-          .split(",")
-          .map((t) => t.trim().toLowerCase())
-          .filter(Boolean)
-          .slice(0, 6),
+        tags: readTags(get("tags"), get("genre")),
         createdAt: new Date().toISOString(),
       };
       const result = await publish(item);
@@ -229,6 +227,33 @@ export function ItemForm({ kind, getPages, pageCount, initial = {}, onPublished 
         </div>
       )}
 
+      {onShelf({ kind }) && (
+        <div>
+          <label htmlFor={field("genre")} className="label">
+            Genre
+          </label>
+          <select
+            id={field("genre")}
+            name="genre"
+            defaultValue=""
+            aria-describedby={field("genre-guna")}
+            className="isian sm:max-w-80"
+          >
+            <option value="">Belum yakin</option>
+            {GENRES.map((g) => (
+              <option key={g.id} value={g.id}>
+                {g.label}
+              </option>
+            ))}
+          </select>
+          <p id={field("genre-guna")} className="mt-1.5 text-sm text-tinta-2">
+            {isBook({ kind })
+              ? "Bukumu juga dipajang di rak arsip, disaring menurut genre ini."
+              : "Dipakai untuk menyaring zine di rak arsip."}
+          </p>
+        </div>
+      )}
+
       <div className="grid gap-4 sm:grid-cols-2">
         <div>
           <label htmlFor={field("spec")} className="label">
@@ -240,7 +265,7 @@ export function ItemForm({ kind, getPages, pageCount, initial = {}, onPublished 
           <label htmlFor={field("tags")} className="label">
             Tag, pisahkan dengan koma
           </label>
-          <input id={field("tags")} name="tags" placeholder="puisi, kota" maxLength={120} className="isian" />
+          <input id={field("tags")} name="tags" placeholder="hujan, kota" maxLength={120} className="isian" />
         </div>
       </div>
 

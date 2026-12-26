@@ -324,7 +324,15 @@ interface PageProps {
   onMove: (direction: 1 | -1) => void;
   onClear: () => void;
   onSelect: (id: string) => void;
-  pageCount?: { value: number; options: number[]; onChange: (count: number) => void };
+  pageCount?: {
+    value: number;
+    options: number[];
+    onChange: (count: number) => void;
+    /** Bawaan: jumlah halaman booklet staples. */
+    label?: string;
+    describe?: (count: number) => string;
+    note?: string;
+  };
 }
 
 export function PageInspector({
@@ -370,7 +378,7 @@ export function PageInspector({
       {pageCount && (
         <div>
           <label htmlFor={`${id}-jumlah`} className="label">
-            Jumlah halaman
+            {pageCount.label ?? "Jumlah halaman"}
           </label>
           <select
             id={`${id}-jumlah`}
@@ -380,13 +388,13 @@ export function PageInspector({
           >
             {pageCount.options.map((n) => (
               <option key={n} value={n}>
-                {n} halaman, {n / 4} lembar
+                {pageCount.describe ? pageCount.describe(n) : `${n} halaman, ${n / 4} lembar`}
               </option>
             ))}
           </select>
           <p className="mt-1.5 text-sm text-tinta-2">
-            Harus kelipatan empat supaya bisa distaples. Halaman ditambah atau dikurangi sebelum
-            sampul belakang.
+            {pageCount.note ??
+              "Harus kelipatan empat supaya bisa distaples. Halaman ditambah atau dikurangi sebelum sampul belakang."}
           </p>
         </div>
       )}

@@ -413,7 +413,7 @@ export default function CopierStage({
   run = 0,
   onStart,
 }: FoldStageProps & { run?: number; onStart?: () => void }) {
-  const textures = useSheetTextures(pages, poster, aspect, onReady);
+  const textures = useSheetTextures(template, pages, poster, aspect, onReady);
   const { spin, handlers } = useSpin();
   return (
     <div

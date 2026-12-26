@@ -5,7 +5,8 @@ import type {
   TemplateSpec,
   ZineTemplateId,
 } from "@/types/zine";
-import { PAPER_MM, impose, pageSizeMm, posterSizeMm } from "@/lib/imposition";
+import { canSwapFolderPages, folderLabel, isFolderTotal } from "./folder.ts";
+import { PAPER_MM, impose, pageSizeAt, posterSizeMm } from "./imposition.ts";
 
 export const PAPER_SIZES: Record<
   PaperSizeId,
@@ -114,9 +115,86 @@ export const ZINE_TEMPLATES: Record<ZineTemplateId, TemplateSpec> = {
       "Hadapkan strip dengan sampul di kiri, lalu lipat zig-zag tiga kali seperti akordeon.",
       "Tekan semua lipatan. Sampul ada di depan, sampul belakang di sisi sebaliknya.",
     ],
+    poster: { label: "Poster", short: "Poster" },
     printerNotes: [
       "Tidak ada bagian yang digunting. Posternya harus utuh.",
       "Baris atas sisi halaman memang terbalik. Itu benar, jangan diputar.",
+    ],
+  },
+  "folder-tabs": {
+    id: "folder-tabs",
+    name: "Folder Tab Bertingkat",
+    tagline: "Satu map, lima booklet, lima tab bertingkat penuh.",
+    description:
+      "Map berpunggung datar berisi lima booklet staples. Kelima tab indeks membagi penuh tepi kanan dari atas sampai bawah dan menjorok keluar melampaui tepi map; sampul depan map dicoak miring di tengah supaya tepi booklet pertama ikut mengintip.",
+    oddball: true,
+    isDuplex: true,
+    needsCut: true,
+    defaultSize: "A3",
+    defaultStock: "Art Paper 120gsm",
+    cutNote: "potong tepi map, coakan miring sampul depan, tepi booklet, dan tab",
+    foldingSteps: [
+      "Gunting tiap lembar booklet di garis tepi kiri dan kanan. Lembar terluar ikut membentuk tab bertingkat dari atas (0) sampai bawah (4).",
+      "Tumpuk lembar satu booklet, lembar bertab paling luar. Staples dua kali di garis tengah, lalu lipat dua. Ulangi untuk kelima booklet.",
+      "Gunting lembar folder di tepi kiri-kanan mengikuti coakan miring di tengah sampul depan, lalu tekuk kedua garis punggung sampai rata.",
+      "Tempel punggung kelima booklet berjajar di punggung folder, booklet (0) paling dekat sampul depan. Tutup map: kelima tab menjorok utuh di tepi kanan.",
+    ],
+    printerNotes: [
+      "Lembar 1 adalah folder. Kalau bisa, cetak lembar ini di Art Carton 210gsm; lembar lainnya di kertas pilihan.",
+      "Tepi folder dan booklet ada di dalam lembar, bukan di tepi kertas. Potong di garis gunting, sisa kiri dan kanan dibuang.",
+      "Lembar pertama tiap booklet punya tab di sisi kanan yang membagi tinggi halaman jadi lima tingkat. Posisi tabnya beda-beda; jangan disamakan.",
+    ],
+  },
+  "square-twist": {
+    id: "square-twist",
+    name: "Lipat Kincir",
+    tagline: "Tarik dua sudutnya, lembarnya berputar terbuka.",
+    description:
+      "Selembar persegi tanpa lem dan staples. Tertutup jadi kotak seperempat ukuran, dibuka dengan menarik dua sudut yang berseberangan: lembarnya memuntir lalu membentang penuh.",
+    oddball: true,
+    isDuplex: true,
+    needsCut: true,
+    defaultSize: "A3",
+    defaultStock: "Art Paper 120gsm",
+    pageLabels: ["Sampul depan", "Sampul belakang"],
+    poster: { label: "Bentang dalam", short: "Dalam" },
+    cutNote: "potong jadi persegi",
+    foldingSteps: [
+      "Gunting lembar jadi persegi. Letakkan dengan bentang dalam menghadap ke atas.",
+      "Tekuk tiap garis satu per satu lalu buka lagi: garis putus-putus (lembah) ke arahmu, garis titik-strip (gunung) menjauh.",
+      "Tahan wajik tengah tetap datar. Dorong keempat sisi ke tengah sambil memutar berlawanan arah jarum jam.",
+      "Tekan sampai rata: empat sayap menutup seperti kincir dan sampul depan muncul. Untuk membuka, tarik dua sudut yang berseberangan.",
+    ],
+    printerNotes: [
+      "Hasil jadinya persegi. Buang sisa kertas di kiri dan kanan lembar.",
+      "Segitiga-segitiga di pinggir dan di tengah memang tampak terpotong. Itu bagian sampul yang baru utuh setelah dilipat.",
+      "Cetak bolak-balik, balik di sisi pendek. Wajik di sisi belakang harus jatuh tepat di balik wajik garis lipat.",
+    ],
+  },
+  "tulip-fold": {
+    id: "tulip-fold",
+    name: "Lipat Tulip",
+    tagline: "Tarik dua belahan sampulnya, lembarnya mekar.",
+    description:
+      "Selembar kertas memanjang tanpa lem dan staples. Tertutup jadi kotak dengan sampul terbelah di tengah; ditarik ke kiri dan kanan, lembarnya mekar seperti kelopak tulip lalu membentang penuh. Di baliknya ada empat kantong untuk tulisan.",
+    oddball: true,
+    isDuplex: true,
+    needsCut: true,
+    defaultSize: "A3",
+    defaultStock: "Bookpaper 90gsm",
+    pageLabels: ["Sampul depan", "Sampul belakang", "Bentang luar"],
+    poster: { label: "Bentang dalam", short: "Dalam" },
+    cutNote: "potong jadi lembar 2 : 1",
+    foldingSteps: [
+      "Gunting lembar jadi persegi panjang 2 : 1. Letakkan dengan bentang dalam menghadap ke atas.",
+      "Tekuk tiap garis satu per satu lalu buka lagi: garis putus-putus (lembah) ke arahmu, garis titik-strip (gunung) menjauh.",
+      "Mulai dari ujung kanan: tekan titik temu enam garis, lalu lipat segitiga ujung ke kiri sampai tepinya jatuh di tengah wajik. Kantong di atas dan bawahnya ikut menyelip ke dalam.",
+      "Ulangi di ujung kiri sampai kedua tepi bertemu dan sampul depan utuh. Untuk membuka, tarik kedua belahan sampul ke kiri dan kanan.",
+    ],
+    printerNotes: [
+      "Hasil jadinya lembar 2 : 1 selebar kertas. Buang sisa kertas di atas dan bawahnya.",
+      "Wajik dan dua segitiga di ujung sisi belakang memang miring. Itu sampul yang baru tegak setelah dilipat.",
+      "Cetak bolak-balik, balik di sisi pendek. Wajik di sisi belakang harus jatuh tepat di balik wajik garis lipat.",
     ],
   },
 };
@@ -125,7 +203,22 @@ export const TEMPLATE_LIST: TemplateSpec[] = [
   ZINE_TEMPLATES["mini-8"],
   ZINE_TEMPLATES["saddle-stitch"],
   ZINE_TEMPLATES["poster-fold"],
+  ZINE_TEMPLATES["square-twist"],
+  ZINE_TEMPLATES["tulip-fold"],
+  ZINE_TEMPLATES["folder-tabs"],
 ];
+
+/** Punya halaman besar selembar penuh di posterBack. */
+export function hasPosterPage(template: ZineTemplateId): boolean {
+  return ZINE_TEMPLATES[template].poster !== undefined;
+}
+
+/** Jumlah halaman biasa yang dicetak lipatan ini (booklet: bebas, kelipatan 4). */
+export function fixedPageCount(template: ZineTemplateId): number | null {
+  if (template === "saddle-stitch" || template === "folder-tabs") return null;
+  if (template === "square-twist") return 2;
+  return template === "tulip-fold" ? 3 : 8;
+}
 
 export const BOOKLET_PAGE_COUNTS = [8, 12, 16, 20, 24];
 
@@ -134,11 +227,28 @@ export function pageLabel(
   index: number,
   total: number
 ): string {
+  if (template === "folder-tabs" && isFolderTotal(total)) return folderLabel(index, total);
   const custom = ZINE_TEMPLATES[template].pageLabels?.[index];
   if (custom) return custom;
   if (index === 0) return "Sampul depan";
   if (index === total - 1) return "Sampul belakang";
   return `Halaman ${index + 1}`;
+}
+
+/**
+ * Boleh dua halaman bersebelahan bertukar tempat? Bentang luar Lipat Tulip
+ * dan halaman lebar Folder Tab terikat bentuknya, jadi tidak.
+ */
+export function canSwapPages(
+  template: ZineTemplateId,
+  a: number,
+  b: number,
+  total: number
+): boolean {
+  if (Math.min(a, b) < 0 || Math.max(a, b) >= total) return false;
+  if (template === "tulip-fold") return Math.max(a, b) < 2;
+  if (template === "folder-tabs") return isFolderTotal(total) && canSwapFolderPages(a, b, total);
+  return true;
 }
 
 const mm = (v: number) =>
@@ -169,13 +279,13 @@ export function describeJob(spec: JobSpec) {
   );
   return {
     sheetCount,
+    // Halaman pertama: sampul depan, atau map tertutup untuk Folder Tab.
     finished: formatMm(
-      pageSizeMm(spec.templateId, spec.paperSize, spec.withMarks)
+      pageSizeAt(spec.templateId, spec.paperSize, spec.withMarks, 0, spec.pageCount)
     ),
-    poster:
-      spec.templateId === "poster-fold"
-        ? formatMm(posterSizeMm(spec.paperSize, spec.withMarks))
-        : null,
+    poster: hasPosterPage(spec.templateId)
+      ? formatMm(posterSizeMm(spec.paperSize, spec.withMarks, spec.templateId))
+      : null,
     sides: template.isDuplex
       ? "Bolak-balik, balik di sisi pendek"
       : "Satu sisi saja",

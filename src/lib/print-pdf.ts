@@ -9,13 +9,15 @@ import type {
 import {
   bleedInPageSpace,
   impose,
+  sideName,
   type Imposition,
   type PlacedPage,
   type SheetSide,
 } from "@/lib/imposition";
 import { applyColorPass, context2d, createCanvas, type ColorPass } from "@/lib/render/images";
 import { zinePageSource, type PageSource } from "@/lib/render/page";
-import { ZINE_TEMPLATES, describeJob, paperLabel } from "@/lib/templates";
+import { drawSide, needsComposite } from "@/lib/render/sheet";
+import { ZINE_TEMPLATES, describeJob, hasPosterPage, paperLabel } from "@/lib/templates";
 
 const PT = 72 / 25.4;
 const DPI = 300;
@@ -48,10 +50,9 @@ export function jobFromProject(project: ZineProject): PrintJob {
     withFoldLines: project.includeFoldLines,
     withCard: project.includeOperatorSheet,
     pages: project.pages.map(zinePageSource),
-    poster:
-      project.templateId === "poster-fold"
-        ? zinePageSource(project.posterBack)
-        : undefined,
+    poster: hasPosterPage(project.templateId)
+      ? zinePageSource(project.posterBack)
+      : undefined,
   };
 }
 
@@ -83,7 +84,7 @@ function rasterizeCell(
   ctx.translate(cell.bleed.left + cell.w / 2, cell.bleed.top + cell.h / 2);
   ctx.rotate((cell.rotation * Math.PI) / 180);
 
-  const sideways = cell.rotation === 90;
+  const sideways = cell.rotation === 90 || cell.rotation === 270;
   const pageW = (sideways ? cell.h : cell.w) * scale;
   const pageH = (sideways ? cell.w : cell.h) * scale;
   const bleed = bleedInPageSpace(cell);
@@ -97,6 +98,37 @@ function rasterizeCell(
   });
   applyColorPass(canvas, pass);
   return canvas;
+}
+
+/**
+ * Satu sisi lembar utuh jadi satu gambar: area potong plus bleed. Dipakai bila
+ * halaman dipotong-potong ke beberapa bentuk (Lipat Kincir, Lipat Tulip).
+ */
+function rasterizeSide(
+  plan: Imposition,
+  side: SheetSide,
+  job: PrintJob,
+  pass: ColorPass
+): { canvas: HTMLCanvasElement; x: number; y: number; w: number; h: number } {
+  const g = plan.geometry;
+  const [x, y] = [g.trimX - g.bleed, g.trimY - g.bleed];
+  const [w, h] = [g.trimW + g.bleed * 2, g.trimH + g.bleed * 2];
+  const scale = Math.min(DPI / 25.4, Math.sqrt(MAX_PIXELS / (w * h)));
+  const canvas = createCanvas(w * scale, h * scale);
+  const ctx = context2d(canvas);
+  ctx.fillStyle = "#ffffff";
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  ctx.scale(canvas.width / (w * scale), canvas.height / (h * scale));
+  ctx.translate(-x * scale, -y * scale);
+  drawSide(
+    ctx,
+    side,
+    (page) => (page === "poster" ? job.poster : job.pages[page - 1]),
+    g,
+    scale
+  );
+  applyColorPass(canvas, pass);
+  return { canvas, x, y, w, h };
 }
 
 function toJpeg(canvas: HTMLCanvasElement): Promise<Uint8Array> {
@@ -269,8 +301,9 @@ function drawMarks(pen: Pen, plan: Imposition, side: SheetSide) {
   if (!g.hasMarks) return;
   const from = g.bleed;
   const to = g.bleed + 5;
-  const [l, t] = [g.trimX, g.trimY];
-  const [r, b] = [l + g.trimW, t + g.trimH];
+  // Booklet Folder Tab lebih sempit dari area potong lembar.
+  const [l, r] = side.trimEdges ?? [g.trimX, g.trimX + g.trimW];
+  const [t, b] = [g.trimY, g.trimY + g.trimH];
   for (const x of [l, r]) {
     pen.line(x, t - to, x, t - from);
     pen.line(x, b + from, x, b + to);
@@ -281,15 +314,20 @@ function drawMarks(pen: Pen, plan: Imposition, side: SheetSide) {
   }
   for (const line of side.lines) {
     const dash = [0.9, 0.7];
-    if (line.x1 === line.x2) {
+    // Hanya garis yang membelah lembar dari tepi ke tepi yang diberi tanda.
+    if (line.x1 === line.x2 && line.y1 === t && line.y2 === b) {
       pen.line(line.x1, t - to, line.x1, t - from, { dash });
       pen.line(line.x1, b + from, line.x1, b + to, { dash });
-    } else if (line.kind === "lipat") {
+    } else if (line.kind === "lipat" && line.y1 === line.y2) {
       if (line.x1 === l) pen.line(l - to, line.y1, l - from, line.y1, { dash });
       if (line.x2 === r) pen.line(r + from, line.y1, r + to, line.y1, { dash });
     }
   }
 }
+
+/** Lembah putus-putus, gunung titik-strip, seperti diagram origami. */
+const creaseDash = (line: SheetSide["lines"][number], scale: number) =>
+  (line.crease === "gunung" ? [2.6, 1, 0.5, 1] : [1.6, 1.6]).map((d) => d * scale);
 
 function drawGuides(pen: Pen, side: SheetSide) {
   if (side.face === "belakang" && side.cells[0].page === "poster") return;
@@ -297,14 +335,29 @@ function drawGuides(pen: Pen, side: SheetSide) {
     if (line.kind === "lipat") {
       pen.line(line.x1, line.y1, line.x2, line.y2, {
         width: 0.12,
-        dash: [1.6, 1.6],
+        dash: creaseDash(line, 1),
         grey: 0.55,
       });
     } else {
       pen.line(line.x1, line.y1, line.x2, line.y2, { width: 0.3, dash: [3, 1.6] });
-      pen.scissors(line.x1 - 7, line.y1, 6);
+      // Garis yang mulai dari tepi kertas tidak punya ruang untuk ikon.
+      if (line.y1 === line.y2 && line.x1 > 0) pen.scissors(line.x1 - 7, line.y1, 6);
     }
   }
+}
+
+/** Titik di dalam poligon cembung (tepi dihitung di dalam). */
+function containsPoint(poly: Array<[number, number]>, [x, y]: [number, number]): boolean {
+  let sign = 0;
+  for (let i = 0; i < poly.length; i++) {
+    const [ax, ay] = poly[i];
+    const [bx, by] = poly[(i + 1) % poly.length];
+    const cross = (bx - ax) * (y - ay) - (by - ay) * (x - ax);
+    if (Math.abs(cross) < 1e-9) continue;
+    if (sign === 0) sign = Math.sign(cross);
+    else if (Math.sign(cross) !== sign) return false;
+  }
+  return true;
 }
 
 function drawDiagram(pen: Pen, plan: Imposition, side: SheetSide, x: number, y: number, w: number) {
@@ -316,20 +369,43 @@ function drawDiagram(pen: Pen, plan: Imposition, side: SheetSide, x: number, y: 
     const [tx, ty] = at(g.trimX, g.trimY);
     pen.rect(tx, ty, g.trimW * k, g.trimH * k, { stroke: 0.5, width: 0.15 });
   }
+  const posterName = (ZINE_TEMPLATES[plan.template].poster?.short ?? "Poster").toUpperCase();
+  // Batas tiap potongan, supaya tukang cetak melihat bentuknya.
   for (const cell of side.cells) {
-    const [cx, cy] = at(cell.x + cell.w / 2, cell.y + cell.h / 2);
-    const label = cell.page === "poster" ? "POSTER" : String(cell.page);
-    const size = Math.min(cell.w, cell.h) * k * (cell.page === "poster" ? 0.2 : 0.34);
+    if (!cell.clip) continue;
+    cell.clip.forEach(([px, py], i) => {
+      const [qx, qy] = cell.clip![(i + 1) % cell.clip!.length];
+      const [x1, y1] = at(px, py);
+      const [x2, y2] = at(qx, qy);
+      pen.line(x1, y1, x2, y2, { width: 0.15, grey: 0.6 });
+    });
+  }
+  for (const cell of side.cells) {
+    if (cell.backgroundOnly) continue;
+    // Potongan diberi nomor di titik beratnya, cukup kecil supaya muat.
+    let [mx, my] = cell.clip
+      ? cell.clip.reduce(([sx, sy], [px, py]) => [sx + px / cell.clip!.length, sy + py / cell.clip!.length], [0, 0])
+      : [cell.x + cell.w / 2, cell.y + cell.h / 2];
+    let factor = cell.clip ? 0.14 : cell.page === "poster" ? 0.2 : 0.34;
+    // Halaman selembar penuh yang tengahnya tertimpa potongan (Lipat Tulip):
+    // nomornya pindah ke bagian kiri atas yang masih terlihat.
+    if (!cell.clip && side.cells.some((c) => c.clip && containsPoint(c.clip, [mx, my]))) {
+      [mx, my] = [cell.x + cell.w / 4, cell.y + cell.h / 6];
+      factor = 0.12;
+    }
+    const [cx, cy] = at(mx, my);
+    const label = cell.page === "poster" ? posterName : String(cell.page);
+    const size = Math.min(cell.w, cell.h) * k * factor;
     pen.centered(label, cx, cy, size, cell.rotation);
   }
   for (const line of side.lines) {
     const [x1, y1] = at(line.x1, line.y1);
     const [x2, y2] = at(line.x2, line.y2);
     if (line.kind === "lipat") {
-      pen.line(x1, y1, x2, y2, { width: 0.2, dash: [1.2, 1], grey: 0.35 });
+      pen.line(x1, y1, x2, y2, { width: 0.2, dash: creaseDash(line, 0.75), grey: 0.35 });
     } else {
       pen.line(x1, y1, x2, y2, { width: 0.7 });
-      pen.scissors(x1 - 6, y1, 6);
+      if (line.y1 === line.y2 && line.x1 > 0) pen.scissors(x1 - 6, y1, 6);
     }
   }
 }
@@ -363,8 +439,9 @@ function drawCard(pen: Pen, job: PrintJob, plan: Imposition, lastPage: number) {
   const isRiso = job.colorMode === "riso-2color";
   const finishing = [
     job.withMarks ? "Potong di tanda sudut" : "",
-    template.needsCut ? "gunting garis tengah" : "",
+    template.needsCut ? (template.cutNote ?? "gunting garis tengah") : "",
     job.templateId === "saddle-stitch" ? "staples 2x di punggung" : "",
+    job.templateId === "folder-tabs" ? "staples 2x tiap booklet, tempel di punggung folder" : "",
     "lipat (lihat halaman 2)",
   ].filter(Boolean);
   const rows: Array<[string, string]> = [
@@ -406,7 +483,7 @@ function drawCard(pen: Pen, job: PrintJob, plan: Imposition, lastPage: number) {
   shown.forEach((side, i) => {
     const x = colB + i * (diagramW + 5 * k);
     drawDiagram(pen, plan, side, x, ry, diagramW);
-    pen.text(`Lembar ${side.sheet}, ${side.face}`, x, ry + diagramH + 2 * k, 3.6 * k, {
+    pen.text(sideName(side), x, ry + diagramH + 2 * k, 3.6 * k, {
       grey: 0.3,
     });
   });
@@ -474,7 +551,7 @@ function drawFoldGuide(pen: Pen, job: PrintJob, plan: Imposition) {
     const x = areaX + (i % best.cols) * (best.w + gap);
     const dy = 28 * k + Math.floor(i / best.cols) * (h + label);
     drawDiagram(pen, plan, side, x, dy, best.w);
-    pen.text(`Lembar ${side.sheet}, ${side.face}`, x, dy + h + 1.4 * k, 3.4 * k, { grey: 0.3 });
+    pen.text(sideName(side), x, dy + h + 1.4 * k, 3.4 * k, { grey: 0.3 });
   });
 }
 
@@ -518,7 +595,13 @@ export async function buildPrintPdf(
   for (const side of plan.sides) {
     for (const { pass, plate } of passes) {
       const { page, pen } = addSheet();
-      for (const cell of side.cells) {
+      if (needsComposite(side)) {
+        const shot = rasterizeSide(plan, side, job, pass);
+        const img = await doc.embedJpg(await toJpeg(shot.canvas));
+        shot.canvas.width = shot.canvas.height = 0;
+        pen.image(img, shot.x, shot.y, shot.w, shot.h);
+      }
+      for (const cell of needsComposite(side) ? [] : side.cells) {
         const source = cell.page === "poster" ? job.poster : job.pages[cell.page - 1];
         if (!source) continue;
         const canvas = rasterizeCell(cell, source, pass);
@@ -537,7 +620,7 @@ export async function buildPrintPdf(
       if (g.hasMarks) {
         const slug = [
           job.title,
-          `Lembar ${side.sheet} ${side.face}`,
+          sideName(side),
           plate ? `Plat ${plate}` : "",
           "On The Other Zine",
         ];

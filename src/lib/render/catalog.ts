@@ -186,6 +186,7 @@ export function catalogPageSource(page: CatalogPage): PageSource {
     prepare: async () => {
       await Promise.all([ensureFonts(), loadImages(sources)]);
     },
+    background: page.bgColor,
   };
 }
 
@@ -194,4 +195,10 @@ export function readablePages(item: CatalogItem): CatalogPage[] {
   return item.kind === "archive-zine"
     ? item.pages
     : item.pages.slice(0, item.previewPageLimit);
+}
+
+/** Teks halaman untuk pembaca layar, kalau halamannya bukan gambar. */
+export function pageSpeech(page: CatalogPage): string {
+  const text = [page.heading, page.body, page.caption].filter(Boolean).join(". ");
+  return text ? `${page.label}. ${text}` : page.label;
 }

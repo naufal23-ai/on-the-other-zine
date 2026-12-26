@@ -6,8 +6,21 @@
  * lembar selalu lanskap.
  */
 import type { PaperSizeId, ZineTemplateId } from "@/types/zine";
+import {
+  FOLDER_SECTIONS,
+  FORE_BLEED_MM,
+  folderLayout,
+  isFolderTotal,
+  isWidePage,
+  notchOutline,
+  sectionPageCount,
+  tabOutline,
+} from "./folder.ts";
+import { TULIP_CREASES, TULIP_PIECES } from "./tulip.ts";
+import { TWIST_CREASES, TWIST_PIECES, type Pt } from "./twist.ts";
 
-export type Rotation = 0 | 90 | 180;
+/** Searah jarum jam. 45 dan 315 hanya untuk sel yang dipotong (Lipat Tulip). */
+export type Rotation = 0 | 45 | 90 | 180 | 270 | 315;
 
 export interface Edges {
   top: number;
@@ -37,10 +50,19 @@ export interface PlacedPage {
   rotation: Rotation;
   /** Sisi mana saja yang menyentuh tepi potong, dalam arah lembar. */
   bleed: Edges;
+  /**
+   * Hanya bagian ini yang dicetak (poligon cembung, mm lembar). Halaman tetap
+   * diletakkan utuh di kotaknya, lalu dipotong ke bentuk ini.
+   */
+  clip?: Pt[];
+  /** Hanya warna latar halamannya, untuk sisa kertas yang tidak terpakai. */
+  backgroundOnly?: boolean;
 }
 
 export interface SheetLine {
   kind: "lipat" | "gunting";
+  /** Arah tekuk dilihat dari sisi depan, bila penting. */
+  crease?: "lembah" | "gunung";
   x1: number;
   y1: number;
   x2: number;
@@ -52,6 +74,10 @@ export interface SheetSide {
   face: "depan" | "belakang";
   cells: PlacedPage[];
   lines: SheetLine[];
+  /** Nama kelompok lembar bila zine terdiri dari beberapa bagian (Folder Tab). */
+  group?: string;
+  /** Tepi potong kiri dan kanan bila lebih sempit dari area potong lembar. */
+  trimEdges?: [number, number];
 }
 
 export interface Imposition {
@@ -113,8 +139,29 @@ export function sheetGeometry(
   };
 }
 
+/**
+ * Lipat Kincir butuh persegi: sisi pendek lembar, di tengah. Sisa kertas di
+ * kiri dan kanannya dibuang.
+ */
+function squareGeometry(g: SheetGeometry): SheetGeometry {
+  const side = g.trimH;
+  return { ...g, trimX: g.trimX + (g.trimW - side) / 2, trimW: side };
+}
+
+/**
+ * Lipat Tulip butuh lembar 2 : 1: selebar lembar, di tengah. Sisa kertas di
+ * atas dan bawahnya dibuang.
+ */
+function stripGeometry(g: SheetGeometry): SheetGeometry {
+  const height = g.trimW / 2;
+  return { ...g, trimY: g.trimY + (g.trimH - height) / 2, trimH: height };
+}
+
 /** Kolom dan baris halaman per sisi lembar. */
-const GRID: Record<ZineTemplateId, { cols: number; rows: number }> = {
+const GRID: Record<
+  Exclude<ZineTemplateId, "square-twist" | "tulip-fold" | "folder-tabs">,
+  { cols: number; rows: number }
+> = {
   "mini-8": { cols: 4, rows: 2 },
   "saddle-stitch": { cols: 2, rows: 1 },
   "poster-fold": { cols: 4, rows: 2 },
@@ -126,16 +173,90 @@ export function pageSizeMm(
   withMarks: boolean
 ): { w: number; h: number } {
   const g = sheetGeometry(paper, withMarks);
+  if (template === "square-twist") return { w: g.trimH / 2, h: g.trimH / 2 };
+  // Sampul tulip: persegi bersisi √2 satuan grid, satuan = seperempat lebar.
+  if (template === "tulip-fold") {
+    const side = (g.trimW * Math.SQRT2) / 4;
+    return { w: side, h: side };
+  }
+  // Folder tab: halaman isi booklet. Halaman bertab dan halaman folder lebih lebar.
+  if (template === "folder-tabs") {
+    const layout = folderLayout(g.trimW, g.trimH);
+    return { w: layout.page, h: layout.height };
+  }
   const { cols, rows } = GRID[template];
   return { w: g.trimW / cols, h: g.trimH / rows };
 }
 
+/** Ukuran halaman besar selembar penuh (poster, atau bentang dalam kincir/tulip). */
 export function posterSizeMm(
   paper: PaperSizeId,
-  withMarks: boolean
+  withMarks: boolean,
+  template: ZineTemplateId = "poster-fold"
 ): { w: number; h: number } {
   const g = sheetGeometry(paper, withMarks);
+  if (template === "square-twist") return { w: g.trimH, h: g.trimH };
+  if (template === "tulip-fold") return { w: g.trimW, h: g.trimW / 2 };
   return { w: g.trimH, h: g.trimW };
+}
+
+/**
+ * Ukuran halaman bernomor ke-index (mulai 0). Hampir selalu sama untuk semua
+ * halaman; halaman 3 Lipat Tulip adalah bentang luar selembar penuh, dan
+ * halaman folder serta lembar sampul booklet Folder Tab selebar panel folder
+ * (butuh total halaman untuk tahu mana yang lebar).
+ */
+export function pageSizeAt(
+  template: ZineTemplateId,
+  paper: PaperSizeId,
+  withMarks: boolean,
+  index: number,
+  total?: number
+): { w: number; h: number } {
+  if (template === "tulip-fold" && index === 2) return posterSizeMm(paper, withMarks, template);
+  if (template === "folder-tabs" && total !== undefined && isWidePage(index, total)) {
+    const g = sheetGeometry(paper, withMarks);
+    const layout = folderLayout(g.trimW, g.trimH);
+    return { w: layout.panel, h: layout.height };
+  }
+  return pageSizeMm(template, paper, withMarks);
+}
+
+/**
+ * Poligon potongan setelah dilebarkan: tepi yang jatuh di garis potong lembar
+ * diberi bleed, tepi di dalam lembar ditumpuk tipis supaya tidak ada garis
+ * putih di sambungan.
+ */
+export function clipPolygon(poly: Pt[], g: SheetGeometry, seam = 0.25): Pt[] {
+  const eps = 1e-6;
+  const [l, t, r, b] = [g.trimX, g.trimY, g.trimX + g.trimW, g.trimY + g.trimH];
+  const onEdge = (p: Pt, q: Pt) =>
+    (Math.abs(p[0] - l) < eps && Math.abs(q[0] - l) < eps) ||
+    (Math.abs(p[0] - r) < eps && Math.abs(q[0] - r) < eps) ||
+    (Math.abs(p[1] - t) < eps && Math.abs(q[1] - t) < eps) ||
+    (Math.abs(p[1] - b) < eps && Math.abs(q[1] - b) < eps);
+  const n = poly.length;
+  const twiceArea = poly.reduce((s, [x, y], i) => {
+    const [nx, ny] = poly[(i + 1) % n];
+    return s + x * ny - nx * y;
+  }, 0);
+  const sign = Math.sign(twiceArea) || 1;
+  // Tiap tepi digeser keluar sejajar dirinya.
+  const lines = poly.map((p, i) => {
+    const q = poly[(i + 1) % n];
+    const [dx, dy] = [q[0] - p[0], q[1] - p[1]];
+    const len = Math.hypot(dx, dy) || 1;
+    const push = onEdge(p, q) ? g.bleed : seam;
+    const [nx, ny] = [(sign * dy) / len, (-sign * dx) / len];
+    return { p: [p[0] + nx * push, p[1] + ny * push] as Pt, d: [dx, dy] as Pt };
+  });
+  return lines.map((cur, i) => {
+    const prev = lines[(i - 1 + n) % n];
+    const cross = prev.d[0] * cur.d[1] - prev.d[1] * cur.d[0];
+    if (Math.abs(cross) < eps) return cur.p;
+    const k = ((cur.p[0] - prev.p[0]) * cur.d[1] - (cur.p[1] - prev.p[1]) * cur.d[0]) / cross;
+    return [prev.p[0] + prev.d[0] * k, prev.p[1] + prev.d[1] * k];
+  });
 }
 
 function placeGrid(
@@ -290,19 +411,283 @@ function imposePosterFold(g: SheetGeometry): SheetSide[] {
   ];
 }
 
+/**
+ * Lipat Kincir: persegi 4 × 4 satuan, dicetak bolak-balik.
+ *
+ *   depan     bentang dalam utuh, lalu 4 segitiga sampul depan di atasnya
+ *   belakang  warna latar sampul belakang, wajik + 4 ujung sudut (sampul
+ *             belakang), dan 4 segitiga di sekeliling wajik (sampul depan)
+ *
+ * Halaman 1 = sampul depan, 2 = sampul belakang, "poster" = bentang dalam.
+ */
+function imposeTwist(g: SheetGeometry): SheetSide[] {
+  const u = g.trimW / 4;
+  const at = ([x, y]: Pt): Pt => [g.trimX + x * u, g.trimY + y * u];
+  const all = { top: g.bleed, right: g.bleed, bottom: g.bleed, left: g.bleed };
+  const whole = (page: PlacedPage["page"], backgroundOnly = false): PlacedPage => ({
+    page,
+    x: g.trimX,
+    y: g.trimY,
+    w: g.trimW,
+    h: g.trimH,
+    rotation: 0,
+    bleed: all,
+    ...(backgroundOnly ? { backgroundOnly } : {}),
+  });
+  const pieces = (face: "depan" | "belakang") =>
+    TWIST_PIECES.filter((p) => p.face === face).map((p): PlacedPage => {
+      const [x, y] = at(p.at);
+      return {
+        page: p.page,
+        x,
+        y,
+        w: 2 * u,
+        h: 2 * u,
+        rotation: p.rotation,
+        bleed: {
+          top: p.at[1] === 0 ? g.bleed : 0,
+          right: p.at[0] === 2 ? g.bleed : 0,
+          bottom: p.at[1] === 2 ? g.bleed : 0,
+          left: p.at[0] === 0 ? g.bleed : 0,
+        },
+        clip: p.clip.map(at),
+      };
+    });
+
+  const creases: SheetLine[] = TWIST_CREASES.map((c) => {
+    const [x1, y1] = at(c.from);
+    const [x2, y2] = at(c.to);
+    return { kind: "lipat", crease: c.crease, x1, y1, x2, y2 };
+  });
+  // Tanpa tanda potong, garis gunting menandai persegi di lembar lanskap.
+  const cuts: SheetLine[] = g.hasMarks
+    ? []
+    : [g.trimX, g.trimX + g.trimW].map((x) => ({
+        kind: "gunting" as const,
+        x1: x,
+        y1: 0,
+        x2: x,
+        y2: g.paperH,
+      }));
+
+  return [
+    { sheet: 1, face: "depan", cells: [whole("poster"), ...pieces("depan")], lines: [...creases, ...cuts] },
+    { sheet: 1, face: "belakang", cells: [whole(2, true), ...pieces("belakang")], lines: [] },
+  ];
+}
+
+/**
+ * Lipat Tulip: lembar 4 × 2 satuan, dicetak bolak-balik, tanpa potongan.
+ *
+ *   depan     bentang dalam utuh
+ *   belakang  bentang luar utuh (halaman 3), lalu wajik sampul belakang di
+ *             tengah dan dua belahan sampul depan di kedua ujung
+ *
+ * Sampul berupa persegi yang diputar 45°, jadi kotak halamannya menjorok
+ * keluar lembar; potongannya yang menjaga hanya bagian yang benar dicetak.
+ */
+function imposeTulip(g: SheetGeometry): SheetSide[] {
+  const u = g.trimW / 4;
+  const at = ([x, y]: Pt): Pt => [g.trimX + x * u, g.trimY + y * u];
+  const all = { top: g.bleed, right: g.bleed, bottom: g.bleed, left: g.bleed };
+  const none = { top: 0, right: 0, bottom: 0, left: 0 };
+  const side = Math.SQRT2 * u;
+  const covers = TULIP_PIECES.map((p): PlacedPage => {
+    const [cx, cy] = at(p.center);
+    return {
+      page: p.page,
+      x: cx - side / 2,
+      y: cy - side / 2,
+      w: side,
+      h: side,
+      rotation: p.rotation,
+      bleed: none,
+      clip: p.clip.map(at),
+    };
+  });
+  const whole = (page: PlacedPage["page"]): PlacedPage => ({
+    page,
+    x: g.trimX,
+    y: g.trimY,
+    w: g.trimW,
+    h: g.trimH,
+    rotation: 0,
+    bleed: all,
+  });
+  const creases: SheetLine[] = TULIP_CREASES.map((c) => {
+    const [x1, y1] = at(c.from);
+    const [x2, y2] = at(c.to);
+    return { kind: "lipat", crease: c.crease, x1, y1, x2, y2 };
+  });
+  // Tanpa tanda potong, garis gunting menandai lembar 2 : 1 di kertasnya.
+  const cuts: SheetLine[] = g.hasMarks
+    ? []
+    : [g.trimY, g.trimY + g.trimH].map((y) => ({
+        kind: "gunting" as const,
+        x1: 0,
+        y1: y,
+        x2: g.paperW,
+        y2: y,
+      }));
+
+  return [
+    { sheet: 1, face: "depan", cells: [whole("poster")], lines: [...creases, ...cuts] },
+    { sheet: 1, face: "belakang", cells: [whole(3), ...covers], lines: [] },
+  ];
+}
+
+/**
+ * Folder Tab: lembar 1 adalah folder, lalu tiap booklet berurutan.
+ *
+ *   folder depan     sampul belakang | punggung | sampul depan (dicoak)
+ *   folder belakang  dalam depan     | punggung | dalam belakang
+ *   booklet          seperti booklet staples, dilipat di tengah lembar. Lembar
+ *                    terluar memuat sampul booklet yang melebar jadi tab.
+ *
+ * Tepi depan booklet jatuh di dalam lembar, jadi dipotong dengan garis
+ * gunting tersendiri; bleed-nya selalu ada karena di luarnya sisa kertas.
+ */
+function imposeFolder(g: SheetGeometry, total: number): SheetSide[] {
+  if (!isFolderTotal(total)) {
+    throw new Error(`Folder tab butuh 4 + 5 × (kelipatan 4) halaman, bukan ${total}.`);
+  }
+  const L = folderLayout(g.trimW, g.trimH);
+  const S = sectionPageCount(total);
+  const [t, b] = [g.trimY, g.trimY + g.trimH];
+  const l = g.trimX;
+  const at = (v: number) => t + v * g.trimH;
+  const cell = (
+    page: number,
+    x: number,
+    w: number,
+    bleed: Partial<Edges> = {},
+    backgroundOnly = false
+  ): PlacedPage => ({
+    page,
+    x,
+    y: t,
+    w,
+    h: g.trimH,
+    rotation: 0,
+    bleed: { top: g.bleed, bottom: g.bleed, left: 0, right: 0, ...bleed },
+    ...(backgroundOnly ? { backgroundOnly } : {}),
+  });
+  const fold = (x: number): SheetLine => ({ kind: "lipat", x1: x, y1: t, x2: x, y2: b });
+  const cut = (pts: Pt[]): SheetLine[] =>
+    pts.slice(1).map((p, i) => ({ kind: "gunting", x1: pts[i][0], y1: pts[i][1], x2: p[0], y2: p[1] }));
+
+  // Folder: terpusat di tengah lembar, selebar dua badan booklet + punggung.
+  // Sisa kertas di kiri-kanan memberi bleed tepi depan dan dipotong di garis gunting.
+  const xc = l + g.trimW / 2;
+  const spineL = xc - L.spine / 2;
+  const spineR = xc + L.spine / 2;
+  const folderL = spineL - L.page;
+  const folderR = spineR + L.page;
+  const notch = notchOutline().map(([u, v]): Pt => [folderR - u * L.notch, at(v)]);
+  const sides: SheetSide[] = [
+    {
+      sheet: 1,
+      face: "depan",
+      group: "Folder",
+      trimEdges: [folderL, folderR],
+      cells: [
+        cell(total, folderL, L.page, { left: FORE_BLEED_MM }),
+        cell(1, spineL, L.spine, {}, true),
+        cell(1, spineR, L.page, { right: FORE_BLEED_MM }),
+      ],
+      lines: [
+        fold(spineL),
+        fold(spineR),
+        ...cut([[folderL, t], [folderL, b]]),
+        ...cut([[folderR, t], ...notch, [folderR, b]]),
+      ],
+    },
+    {
+      sheet: 1,
+      face: "belakang",
+      group: "Folder",
+      trimEdges: [folderL, folderR],
+      cells: [
+        cell(2, folderL, L.page, { left: FORE_BLEED_MM }),
+        cell(2, spineL, L.spine, {}, true),
+        cell(total - 1, spineR, L.page, { right: FORE_BLEED_MM }),
+      ],
+      lines: [fold(spineL), fold(spineR)],
+    },
+  ];
+
+  // Booklet: lipat di tengah lembar, tepi depan di kiri dan kanan lipatan.
+  const [edgeL, edgeR] = [xc - L.page, xc + L.page];
+  let sheet = 2;
+  for (let s = 0; s < FOLDER_SECTIONS; s++) {
+    const base = 2 + s * S;
+    const group = `Booklet (${s})`;
+    const tab = tabOutline(s).map(([u, v]): Pt => [edgeR + u * L.tab, at(v)]);
+    for (let i = 0; i < S / 4; i++) {
+      const outer = i === 0;
+      const extra = outer ? L.tab : 0;
+      const right: Pt[] = outer
+        ? [
+            ...(s === 0 ? [] : ([[edgeR, t]] as Pt[])),
+            ...tab,
+            ...(s === FOLDER_SECTIONS - 1 ? [] : ([[edgeR, b]] as Pt[])),
+          ]
+        : [[edgeR, t], [edgeR, b]];
+      sides.push(
+        {
+          sheet,
+          face: "depan",
+          group,
+          trimEdges: [edgeL, edgeR],
+          cells: [
+            cell(base + S - 2 * i, edgeL, L.page, { left: FORE_BLEED_MM }),
+            cell(base + 1 + 2 * i, xc, L.page + extra, { right: FORE_BLEED_MM }),
+          ],
+          lines: [fold(xc), ...cut([[edgeL, t], [edgeL, b]]), ...cut(right)],
+        },
+        {
+          sheet,
+          face: "belakang",
+          group,
+          trimEdges: [edgeL, edgeR],
+          cells: [
+            cell(base + 2 + 2 * i, xc - L.page - extra, L.page + extra, { left: FORE_BLEED_MM }),
+            cell(base + S - 1 - 2 * i, xc, L.page, { right: FORE_BLEED_MM }),
+          ],
+          lines: [fold(xc)],
+        }
+      );
+      sheet += 1;
+    }
+  }
+  return sides;
+}
+
 export function impose(
   template: ZineTemplateId,
   paper: PaperSizeId,
   withMarks: boolean,
   pageCount = 8
 ): Imposition {
-  const geometry = sheetGeometry(paper, withMarks);
+  const sheet = sheetGeometry(paper, withMarks);
+  const geometry =
+    template === "square-twist"
+      ? squareGeometry(sheet)
+      : template === "tulip-fold"
+        ? stripGeometry(sheet)
+        : sheet;
   const sides =
     template === "mini-8"
       ? imposeMini8(geometry)
       : template === "poster-fold"
         ? imposePosterFold(geometry)
-        : imposeBooklet(geometry, pageCount);
+        : template === "square-twist"
+          ? imposeTwist(geometry)
+          : template === "tulip-fold"
+            ? imposeTulip(geometry)
+            : template === "folder-tabs"
+              ? imposeFolder(geometry, pageCount)
+              : imposeBooklet(geometry, pageCount);
   const size = pageSizeMm(template, paper, withMarks);
   return {
     template,
@@ -314,6 +699,12 @@ export function impose(
   };
 }
 
+/** Nama sisi lembar untuk tukang cetak, dengan kelompoknya bila ada. */
+export function sideName(side: SheetSide): string {
+  const name = `lembar ${side.sheet}, ${side.face}`;
+  return side.group ? `${side.group}: ${name}` : name.replace(/^l/, "L");
+}
+
 /** Bleed dilihat dari arah isi halaman, setelah putarannya dibatalkan. */
 export function bleedInPageSpace(cell: PlacedPage): Edges {
   const { top, right, bottom, left } = cell.bleed;
@@ -322,6 +713,9 @@ export function bleedInPageSpace(cell: PlacedPage): Edges {
   }
   if (cell.rotation === 90) {
     return { top: right, right: bottom, bottom: left, left: top };
+  }
+  if (cell.rotation === 270) {
+    return { top: left, right: top, bottom: right, left: bottom };
   }
   return cell.bleed;
 }

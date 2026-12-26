@@ -1,8 +1,9 @@
 import type { ZinePage, ZineProject } from "@/types/zine";
-import { pageSizeMm, posterSizeMm } from "@/lib/imposition";
+import { pageSizeAt, posterSizeMm } from "@/lib/imposition";
 import { getImage } from "@/lib/render/images";
 import { elementHeight } from "@/lib/render/page";
 import { UNITS_PER_PAGE } from "@/lib/render/text";
+import { hasPosterPage } from "@/lib/templates";
 
 export interface Finding {
   pageIndex: number;
@@ -62,11 +63,16 @@ function checkPage(page: ZinePage, index: number, size: { w: number; h: number }
 
 export function checkProject(project: ZineProject): Finding[] {
   const { templateId, paperSize, includeBleedMarks } = project;
-  const size = pageSizeMm(templateId, paperSize, includeBleedMarks);
-  const findings = project.pages.flatMap((page, i) => checkPage(page, i, size));
-  if (templateId === "poster-fold") {
+  const findings = project.pages.flatMap((page, i) =>
+    checkPage(page, i, pageSizeAt(templateId, paperSize, includeBleedMarks, i, project.pages.length))
+  );
+  if (hasPosterPage(templateId)) {
     findings.push(
-      ...checkPage(project.posterBack, project.pages.length, posterSizeMm(paperSize, includeBleedMarks))
+      ...checkPage(
+        project.posterBack,
+        project.pages.length,
+        posterSizeMm(paperSize, includeBleedMarks, templateId)
+      )
     );
   }
   return findings;

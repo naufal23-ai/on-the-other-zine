@@ -1,7 +1,8 @@
 import type { CatalogPage, ZinePage, ZineProject } from "@/types/zine";
-import { pageSizeMm, posterSizeMm } from "@/lib/imposition";
+import { pageSizeAt, posterSizeMm } from "@/lib/imposition";
 import { context2d, createCanvas } from "@/lib/render/images";
 import { NO_BLEED, zinePageSource } from "@/lib/render/page";
+import { hasPosterPage } from "@/lib/templates";
 
 async function snapshot(page: ZinePage, aspect: number, width: number): Promise<CatalogPage> {
   const source = zinePageSource(page);
@@ -22,13 +23,14 @@ async function snapshot(page: ZinePage, aspect: number, width: number): Promise<
 /** Halaman Zine Maker difoto jadi gambar untuk dipasang di rak. */
 export async function snapshotProject(project: ZineProject): Promise<CatalogPage[]> {
   const { templateId, paperSize, includeBleedMarks } = project;
-  const size = pageSizeMm(templateId, paperSize, includeBleedMarks);
   const pages: CatalogPage[] = [];
-  for (const page of project.pages) {
-    pages.push(await snapshot(page, size.w / size.h, 1100));
+  for (const [i, page] of project.pages.entries()) {
+    const size = pageSizeAt(templateId, paperSize, includeBleedMarks, i, project.pages.length);
+    const wide = size.w / size.h > 1.5;
+    pages.push(await snapshot(page, size.w / size.h, wide ? 1600 : 1100));
   }
-  if (templateId === "poster-fold") {
-    const poster = posterSizeMm(paperSize, includeBleedMarks);
+  if (hasPosterPage(templateId)) {
+    const poster = posterSizeMm(paperSize, includeBleedMarks, templateId);
     pages.push(await snapshot(project.posterBack, poster.w / poster.h, 1600));
   }
   return pages;
