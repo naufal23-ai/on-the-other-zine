@@ -7,9 +7,10 @@ import { useMemo, useState } from "react";
 import { Eyelets } from "@/components/home/ShopFloor";
 import { ItemCover, A_SERIES } from "@/components/ItemCover";
 import { ThingShape } from "@/components/LapakThing";
+import { PdfReady, type ReadyPdf } from "@/components/PdfReady";
 import { ZineReader } from "@/components/ZineReader";
 import { KIND_LABELS, formatDate, formatPrice, instagramLink, safeUrl, stockLabel, whatsappLink } from "@/lib/format";
-import { buildPrintPdf, buildReadingPdf, downloadPdf, printFileName } from "@/lib/print-pdf";
+import { buildPrintPdf, buildReadingPdf, downloadPdf, printFileName, printHint } from "@/lib/print-pdf";
 import { catalogPageSource, readablePages } from "@/lib/render/catalog";
 import { useZineStore } from "@/lib/store";
 import { isFolderTotal } from "@/lib/folder";
@@ -226,6 +227,7 @@ function Actions({ item, previewing, shown }: { item: CatalogItem; previewing: b
 
 function ArchiveActions({ item }: { item: CatalogItem }) {
   const [busy, setBusy] = useState(false);
+  const [ready, setReady] = useState<ReadyPdf | null>(null);
   const [error, setError] = useState("");
   // Yang punya pola lipat diunduh sebagai lembar siap cetak.
   const fixed = item.templateId ? fixedPageCount(item.templateId) : null;
@@ -253,6 +255,7 @@ function ArchiveActions({ item }: { item: CatalogItem }) {
   const download = async () => {
     setBusy(true);
     setError("");
+    setReady(null);
     try {
       const sources = item.pages.map(catalogPageSource);
       if (foldable && item.templateId) {
@@ -271,11 +274,13 @@ function ArchiveActions({ item }: { item: CatalogItem }) {
           pages: posterLast && fixed !== null ? sources.slice(0, fixed) : sources,
           poster: posterLast && fixed !== null ? sources[fixed] : undefined,
         };
-        downloadPdf(await buildPrintPdf(job), printFileName(job));
+        const fileName = printFileName(job);
+        setReady({ url: downloadPdf(await buildPrintPdf(job), fileName), fileName, hint: printHint(job) });
       } else {
         const aspect = item.pages[0].aspect ?? A_SERIES;
         const bytes = await buildReadingPdf(item.title, item.creatorName, sources, { w: 148, h: 148 / aspect });
-        downloadPdf(bytes, `${item.slug}.pdf`);
+        const fileName = `${item.slug}.pdf`;
+        setReady({ url: downloadPdf(bytes, fileName), fileName });
       }
     } catch (e) {
       console.error(e);
@@ -297,6 +302,7 @@ function ArchiveActions({ item }: { item: CatalogItem }) {
         <Download className="size-5" />
         <span aria-live="polite">{busy ? "Menyusun PDF…" : "Unduh PDF"}</span>
       </button>
+      {ready && <PdfReady pdf={ready} />}
       {error && (
         <p role="alert" className="mt-3 text-sm font-medium text-merah">
           {error}

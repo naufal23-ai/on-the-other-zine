@@ -14,6 +14,7 @@ import {
   type PlacedPage,
   type SheetSide,
 } from "@/lib/imposition";
+import { dataUrlBytes, printedRange } from "@/lib/pdf-file";
 import { applyColorPass, context2d, createCanvas, type ColorPass } from "@/lib/render/images";
 import { zinePageSource, type PageSource } from "@/lib/render/page";
 import { drawSide, needsComposite } from "@/lib/render/sheet";
@@ -136,20 +137,10 @@ function rasterizeSide(
   return { canvas, x, y, w, h };
 }
 
-function toJpeg(canvas: HTMLCanvasElement): Promise<Uint8Array> {
-  return new Promise((resolve, reject) => {
-    canvas.toBlob(
-      async (blob) => {
-        if (!blob) {
-          reject(new Error("Memori perangkat tidak cukup untuk ukuran kertas ini."));
-          return;
-        }
-        resolve(new Uint8Array(await blob.arrayBuffer()));
-      },
-      "image/jpeg",
-      0.93
-    );
-  });
+function toJpeg(canvas: HTMLCanvasElement): Uint8Array {
+  const bytes = dataUrlBytes(canvas.toDataURL("image/jpeg", 0.93));
+  if (!bytes) throw new Error("Memori perangkat tidak cukup untuk ukuran kertas ini.");
+  return bytes;
 }
 
 type Fonts = { regular: PDFFont; bold: PDFFont };
@@ -476,7 +467,7 @@ function drawCard(pen: Pen, job: PrintJob, plan: Imposition, lastPage: number, t
     "lipat (lihat halaman 2)",
   ].filter(Boolean);
   const rows: Array<[string, string]> = [
-    ["Yang dicetak", lastPage === 3 ? "Halaman 3" : `Halaman 3 sampai ${lastPage}`],
+    ["Yang dicetak", printedRange(lastPage - 2, true).label.replace("h", "H")],
     ["Kertas", `${paperLabel(job.paperSize)}, lanskap`],
     ["Sisi", isRiso ? `${info.sides} (per plat, lihat bawah)` : info.sides],
     ["Skala", "100% / Actual Size. Jangan Fit to Page"],
@@ -721,7 +712,7 @@ export async function buildPrintPdf(
       const { page, pen } = addSheet();
       if (needsComposite(side)) {
         const shot = rasterizeSide(plan, side, job, pass);
-        const img = await doc.embedJpg(await toJpeg(shot.canvas));
+        const img = await doc.embedJpg(toJpeg(shot.canvas));
         shot.canvas.width = shot.canvas.height = 0;
         pen.image(img, shot.x, shot.y, shot.w, shot.h);
       }
@@ -729,7 +720,7 @@ export async function buildPrintPdf(
         const source = cell.page === "poster" ? job.poster : job.pages[cell.page - 1];
         if (!source) continue;
         const canvas = rasterizeCell(cell, source, pass);
-        const img = await doc.embedJpg(await toJpeg(canvas));
+        const img = await doc.embedJpg(toJpeg(canvas));
         canvas.width = canvas.height = 0;
         pen.image(
           img,
@@ -766,7 +757,7 @@ export async function buildPrintPdf(
   }
 
   if (tutorial) {
-    await drawTutorial(addSheet, async (canvas) => doc.embedJpg(await toJpeg(canvas)), job, plan, tutorial);
+    await drawTutorial(addSheet, (canvas) => doc.embedJpg(toJpeg(canvas)), job, plan, tutorial);
   }
 
   // Dialog cetak yang mendukung langsung terisi dengan benar.
@@ -777,7 +768,8 @@ export async function buildPrintPdf(
       ? Duplex.DuplexFlipShortEdge
       : Duplex.Simplex
   );
-  if (cardPages || tutorial) prefs.setPrintPageRange({ start: cardPages, end: lastPage - 1 });
+  // Rentang halaman sengaja tidak diisi: ada pembaca PDF yang menghitungnya dari 0
+  // dan ada yang dari 1, jadi lembar zinenya bisa terlewat tidak tercetak.
 
   return doc.save();
 }
@@ -808,7 +800,7 @@ export async function buildReadingPdf(
       source,
       "full-color"
     );
-    const img = await doc.embedJpg(await toJpeg(canvas));
+    const img = await doc.embedJpg(toJpeg(canvas));
     const page = doc.addPage([size.w * PT, size.h * PT]);
     page.drawImage(img, { x: 0, y: 0, width: size.w * PT, height: size.h * PT });
   }
@@ -821,7 +813,19 @@ export function printFileName(job: Pick<PrintJob, "title" | "templateId" | "pape
   return `${name}_${job.paperSize.replace("+", "plus")}_siap-cetak.pdf`;
 }
 
-export function downloadPdf(bytes: Uint8Array, fileName: string) {
+/** Petunjuk mencetak, dibaca setelah PDF-nya terunduh. */
+export function printHint(job: PrintJob): string {
+  const sheets =
+    impose(job.templateId, job.paperSize, job.withMarks, job.pages.length).sides.length *
+    PASSES[job.colorMode].length;
+  return `Yang jadi zine: ${printedRange(sheets, job.withCard).label}. Cetak di skala 100%.`;
+}
+
+let lastUrl = "";
+
+/** Mengunduh, lalu mengembalikan alamatnya untuk tautan cadangan. Berlaku sampai unduhan berikutnya. */
+export function downloadPdf(bytes: Uint8Array, fileName: string): string {
+  URL.revokeObjectURL(lastUrl);
   const url = URL.createObjectURL(
     new Blob([bytes as Uint8Array<ArrayBuffer>], { type: "application/pdf" })
   );
@@ -831,6 +835,7 @@ export function downloadPdf(bytes: Uint8Array, fileName: string) {
   document.body.appendChild(link);
   link.click();
   link.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 60_000);
+  lastUrl = url;
+  return url;
 }
 

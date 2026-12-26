@@ -126,6 +126,8 @@ Tiga perhentian: tertutup, ditarik, diintip. "Per halaman" menampilkan tiap lapi
 
 Langkah rinci bergambar (12 langkah dan daftar "kalau macet") ada di akhir PDF. Isinya di `src/lib/tutorial.ts` (`tunnelTutorial`), penggambarnya di `src/lib/render/tutorial.ts`. Gambarnya memakai `tunnelPanels` yang sama dengan simulator dan halaman buatan pengguna.
 
+Halaman yang benar-benar jadi zine disebut di kartu instruksi dan di bawah tombol unduh ("Yang jadi zine: halaman 3…"). PDF-nya tidak mengisi rentang cetak bawaan (`PrintPageRange`), karena pembaca PDF ada yang menghitungnya dari 0 dan ada yang dari 1. Gambar tutorial diubah jadi JPEG lewat `toDataURL`, bukan `toBlob` (alasannya di `src/lib/pdf-file.ts`).
+
 ---
 
 ## 9. Yang dijaga tes

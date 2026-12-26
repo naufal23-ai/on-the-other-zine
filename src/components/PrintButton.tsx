@@ -2,7 +2,8 @@
 
 import { Printer } from "lucide-react";
 import { useState } from "react";
-import { buildPrintPdf, downloadPdf, jobFromProject, printFileName } from "@/lib/print-pdf";
+import { PdfReady, type ReadyPdf } from "@/components/PdfReady";
+import { buildPrintPdf, downloadPdf, jobFromProject, printFileName, printHint } from "@/lib/print-pdf";
 import type { ZineProject } from "@/types/zine";
 
 export function PrintButton({
@@ -16,6 +17,7 @@ export function PrintButton({
 }) {
   const [progress, setProgress] = useState<string | null>(null);
   const [error, setError] = useState("");
+  const [ready, setReady] = useState<ReadyPdf | null>(null);
 
   return (
     <div>
@@ -25,13 +27,15 @@ export function PrintButton({
         className={className}
         onClick={async () => {
           setError("");
+          setReady(null);
           setProgress("Menyusun halaman…");
           try {
             const job = jobFromProject(project);
             const bytes = await buildPrintPdf(job, (done, total) =>
               setProgress(`Menyusun lembar ${done} dari ${total}…`)
             );
-            downloadPdf(bytes, printFileName(job));
+            const fileName = printFileName(job);
+            setReady({ url: downloadPdf(bytes, fileName), fileName, hint: printHint(job) });
           } catch (e) {
             console.error(e);
             setError(
@@ -47,6 +51,7 @@ export function PrintButton({
         <Printer className="size-5" />
         <span aria-live="polite">{progress ?? children}</span>
       </button>
+      {ready && <PdfReady pdf={ready} />}
       {error && (
         <p role="alert" className="mt-2 text-sm font-medium text-merah">
           {error}

@@ -125,6 +125,8 @@ Panel memakai gambar lembar cetaknya sendiri (`lembar-depan`), jadi yang dilentu
 
 Langkah rinci bergambar (14 langkah dan daftar "kalau macet") ada di akhir PDF. Isinya di `src/lib/tutorial.ts` (`flexTutorial`), penggambarnya di `src/lib/render/tutorial.ts`. Gambarnya memakai `flexPanels` yang sama dengan simulator dan halaman buatan pengguna. Rusuk yang harus ditekan dihitung `pressEdges`; kalau aturan lipat berubah, cocokkan lagi teksnya.
 
+Halaman yang benar-benar jadi zine disebut di kartu instruksi dan di bawah tombol unduh ("Yang jadi zine: halaman 3…"). PDF-nya tidak mengisi rentang cetak bawaan (`PrintPageRange`), karena pembaca PDF ada yang menghitungnya dari 0 dan ada yang dari 1. Gambar tutorial diubah jadi JPEG lewat `toDataURL`, bukan `toBlob` (alasannya di `src/lib/pdf-file.ts`).
+
 ---
 
 ## 9. Yang dijaga tes

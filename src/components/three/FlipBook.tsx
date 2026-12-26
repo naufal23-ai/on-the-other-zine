@@ -13,6 +13,7 @@ import {
 import { TAB_DEPTH, folderCutaways, folderSlot, isWidePage, tabExtent } from "@/lib/folder";
 import type { PageSource } from "@/lib/render/page";
 import { pageTexture } from "./textures";
+import { DPR, SHADOW_MAP } from "./quality";
 
 const SEGMENTS = 18;
 const TAB_SEGMENTS = 10;
@@ -298,7 +299,7 @@ export default function FlipBook({
         flat
         shadows
         frameloop="demand"
-        dpr={[1, 2]}
+        dpr={DPR}
         camera={{ position: [0, 0, 13], fov: 14, near: 1, far: 40 }}
         gl={{ alpha: true, antialias: true }}
       >
@@ -307,7 +308,7 @@ export default function FlipBook({
           position={[-2.5, 4, 6]}
           intensity={1.2}
           castShadow
-          shadow-mapSize={[1024, 1024]}
+          shadow-mapSize={SHADOW_MAP}
           shadow-radius={8}
           shadow-camera-left={-4}
           shadow-camera-right={4}

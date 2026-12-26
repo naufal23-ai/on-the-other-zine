@@ -27,6 +27,7 @@ import {
 import { TAB_DEPTH, isFolderTotal, isWidePage } from "@/lib/folder";
 import type { PageSource } from "@/lib/render/page";
 import type { ZineTemplateId } from "@/types/zine";
+import { DPR, LIGHT, SHADOW_MAP } from "./quality";
 import { pageTexture, posterTexture, sheetSideTexture, solidTexture } from "./textures";
 
 export type TextureMap = Map<TextureKey, Texture>;
@@ -156,6 +157,8 @@ export function Sheet({
   );
 
   useLayoutEffect(() => {
+    // Panggung yang sedang tersembunyi berukuran nol; skalanya tidak bisa dihitung.
+    if (!(viewport.width > 0 && viewport.height > 0)) return;
     const pose = foldPose(model, t);
     const [cy, sy] = [Math.cos(pose.turnY), Math.sin(pose.turnY)];
     const [cz, sz] = [Math.cos(pose.turnZ), Math.sin(pose.turnZ)];
@@ -344,7 +347,7 @@ export function useSheetTextures(
           }),
         // Yang halamannya terpotong-potong memakai sisi lembar cetaknya apa adanya.
         ...sheetTextures(template).map(async (key, side) => {
-          const width = template === "flexagon" ? 2400 : 1400;
+          const width = template === "flexagon" ? (LIGHT ? 1600 : 2400) : 1400;
           const texture = await sheetSideTexture(template, side, pages, poster, width);
           made.push(texture);
           map.set(key, texture);
@@ -440,7 +443,7 @@ export default function FoldStage({
         flat
         shadows
         frameloop="demand"
-        dpr={[1, 2]}
+        dpr={DPR}
         camera={{ position: [0, 0, camera.z], fov: camera.fov, near: camera.near, far: camera.far }}
         gl={{ alpha: true, antialias: true }}
       >
@@ -449,7 +452,7 @@ export default function FoldStage({
           position={[-3.5, 5, 8]}
           intensity={1.5}
           castShadow
-          shadow-mapSize={[1024, 1024]}
+          shadow-mapSize={SHADOW_MAP}
           shadow-radius={9}
           shadow-camera-left={-5}
           shadow-camera-right={5}

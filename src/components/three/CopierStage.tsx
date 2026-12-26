@@ -32,6 +32,7 @@ import {
   type FoldStageProps,
   type TextureMap,
 } from "./FoldStage";
+import { DPR, SHADOW_MAP } from "./quality";
 import { photocopyTexture } from "./textures";
 
 /* Ukuran mesin memakai satuan sendiri; lantai di y = 0, pusat badan di x = z = 0. */
@@ -353,7 +354,7 @@ function Scene({
         intensity={1.75}
         color="#f1fff7"
         castShadow
-        shadow-mapSize={[1024, 1024]}
+        shadow-mapSize={SHADOW_MAP}
         shadow-radius={7}
         shadow-camera-left={-6}
         shadow-camera-right={6}
@@ -426,7 +427,7 @@ export default function CopierStage({
         flat
         shadows
         frameloop="demand"
-        dpr={[1, 2]}
+        dpr={DPR}
         camera={{ position: [0, 0, CAMERA_Z], fov: 32, near: 0.5, far: 50 }}
         gl={{ alpha: true, antialias: true }}
       >

@@ -6,8 +6,11 @@ import { FoldDemo } from "@/components/FoldDemo";
 import { useMood } from "@/components/Suasana";
 import { copierAt } from "@/lib/copier";
 import { createProject } from "@/lib/starter";
-import { TEMPLATE_LIST, ZINE_TEMPLATES } from "@/lib/templates";
+import { ZINE_TEMPLATES } from "@/lib/templates";
 import type { ZineTemplateId } from "@/types/zine";
+
+/** Cukup dua contoh, supaya halaman depan tetap ringan. Sisanya ada di /maker. */
+const EXAMPLES = [ZINE_TEMPLATES["mini-8"], ZINE_TEMPLATES.flexagon];
 
 function MatNumbers() {
   return (
@@ -77,7 +80,7 @@ export function HeroDesk() {
         <div className="min-w-0">
           <fieldset className="mb-1 flex flex-wrap gap-2 lg:justify-end">
             <legend className="sr-only">Lihat contoh lipatan</legend>
-            {TEMPLATE_LIST.map((item) => (
+            {EXAMPLES.map((item) => (
               <label
                 key={item.id}
                 className="selalu-terang cursor-pointer rounded-[3px] px-2.5 py-2 text-[0.9375rem] font-semibold sm:px-3.5 sm:text-base ring-1 ring-white/40 has-checked:bg-kertas-terang has-checked:text-tinta has-focus-visible:outline-3 has-focus-visible:outline-riso"
