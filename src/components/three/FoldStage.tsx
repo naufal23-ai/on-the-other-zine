@@ -206,6 +206,9 @@ export function Sheet({
       scale = low;
     }
 
+    // Satu angka tidak sah merusak seluruh gambar; lebih baik bentuk terakhir dipertahankan.
+    if (![scale, ...mid, ...corners.flat(2)].every(Number.isFinite)) return;
+
     if (extent) extent.current = { w: (max[0] - min[0]) * scale, h: (max[1] - min[1]) * scale };
 
     corners.forEach((c, i) => {
