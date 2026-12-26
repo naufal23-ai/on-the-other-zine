@@ -253,6 +253,37 @@ export async function removeItem(client: SupabaseClient, item: CatalogItem): Pro
   return !files.error;
 }
 
+export async function updateStock(
+  client: SupabaseClient,
+  id: string,
+  stockStatus: CatalogItem["stockStatus"],
+  stockCount?: number
+): Promise<CatalogItem> {
+  const { data, error } = await client
+    .from("catalog_items")
+    .update({ stock_status: stockStatus, stock_count: stockCount ?? null })
+    .eq("id", id)
+    .select("*")
+    .single();
+  if (error) throw error;
+  return toItem(data);
+}
+
+/** Gambar dulu, baru akunnya: sesudah akun hilang, tidak ada lagi yang berhak menghapus gambarnya. */
+export async function deleteAccount(client: SupabaseClient, userId: string) {
+  const files = client.storage.from(BUCKET);
+  for (;;) {
+    const { data, error } = await files.list(userId, { limit: 100 });
+    if (error) throw error;
+    if (data.length === 0) break;
+    const removed = await files.remove(data.map((file) => `${userId}/${file.name}`));
+    if (removed.error) throw removed.error;
+    if (removed.data.length === 0) throw new Error("Gambarmu belum bisa dihapus dari server.");
+  }
+  const { error } = await client.rpc("hapus_akun");
+  if (error) throw error;
+}
+
 export async function saveProject(
   client: SupabaseClient,
   userId: string,

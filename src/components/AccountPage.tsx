@@ -296,7 +296,66 @@ function Settings({ user }: { user: AuthUser }) {
           </Link>{" "}
           supaya pembelimu juga tenang.
         </p>
+        <DeleteAccount user={user} />
       </aside>
     </div>
+  );
+}
+
+/** Handle diketik ulang, karena yang terhapus tidak bisa dikembalikan. */
+function DeleteAccount({ user }: { user: AuthUser }) {
+  const { deleteAccount } = useZineStore();
+  const id = useId();
+  const [typed, setTyped] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const online = user.mode === "supabase";
+  const name = online ? "Hapus akun" : "Hapus profil";
+  return (
+    <details className="border-t border-garis pt-4">
+      <summary className="flex min-h-11 w-max items-center text-sm font-semibold">{name}</summary>
+      <form
+        className="mt-3 space-y-3 text-sm"
+        onSubmit={async (e) => {
+          e.preventDefault();
+          setBusy(true);
+          setError("");
+          const result = await deleteAccount();
+          if (result.ok) return;
+          setBusy(false);
+          setError(result.message);
+        }}
+      >
+        <p>
+          {online
+            ? "Profil, semua karya yang terpasang, draf di akun, dan gambarnya dihapus dari server."
+            : "Profil dan semua karya yang kamu pasang dihapus dari browser ini."}{" "}
+          <strong>Tidak bisa dibatalkan.</strong> Draf di browser ini tetap ada
+          {online ? ", tetapi fotonya bisa hilang. Unduh dulu PDF yang masih kamu perlukan." : "."}
+        </p>
+        <div>
+          <label htmlFor={id} className="mb-1 block">
+            Ketik <strong className="font-mono">{user.handle}</strong> untuk melanjutkan
+          </label>
+          <input
+            id={id}
+            value={typed}
+            onChange={(e) => setTyped(e.target.value)}
+            autoComplete="off"
+            autoCapitalize="none"
+            spellCheck={false}
+            className="isian font-mono"
+          />
+        </div>
+        <button type="submit" disabled={busy || typed.trim() !== user.handle} className="tombol tombol-garis text-merah">
+          {busy ? "Menghapus…" : name}
+        </button>
+        {error && (
+          <p role="alert" className="font-medium text-merah">
+            {error}
+          </p>
+        )}
+      </form>
+    </details>
   );
 }

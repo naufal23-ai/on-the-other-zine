@@ -44,14 +44,16 @@ Urutan disarankan; tiap tahap bisa dikerjakan terpisah.
 - [x] SEO: `sitemap.xml`, `robots.txt`, gambar bagikan beranda/karya/kreator, metadata dan canonical per karya dan kreator.
 - [ ] Uji meja moderasi dan ganti handle di proyek Supabase sungguhan (sudah diuji di Postgres lokal dan Supabase tiruan).
 - [ ] Isi `NEXT_PUBLIC_SITE_URL` saat rilis supaya sitemap dan gambar bagikan memakai domain asli.
-- [ ] Banding: pemilik karya yang disembunyikan belum punya cara menghubungi moderator.
-- [ ] Ubah atau tandai "habis" barang yang sudah terpasang (sekarang hanya bisa diturunkan).
+- [x] Banding: caranya ada di `/aturan#banding`, lewat email pengelola.
+- [x] Ubah stok atau tandai "habis" barang yang sudah terpasang.
+- [x] Hapus akun sendiri di `/akun` (fungsi database `hapus_akun`, gambarnya ikut terhapus).
 
 ### Tahap 4: Peluncuran
 
 - [ ] Pilih domain dan hosting (misalnya Vercel) — keputusan pemilik.
 - [ ] Ganti atau kurangi isi contoh (`isDemo`) dengan karya kreator pertama yang sudah memberi izin.
-- [ ] Kebijakan privasi dan aturan komunitas.
+- [x] Kebijakan privasi `/privasi` dan aturan komunitas `/aturan`. Belum ditinjau ahli hukum.
+- [ ] Isi `NEXT_PUBLIC_CONTACT_EMAIL` dengan alamat khusus pengelola.
 - [ ] Analitik tanpa pelacak pihak ketiga untuk ukuran di PRD §6.
 
 ### Nanti (setelah ada pengguna)

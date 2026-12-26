@@ -22,6 +22,7 @@ const REPORT_REASONS = [
   "Karya orang lain dipasang tanpa izin",
   "Penipuan atau barang tidak dikirim",
   "Kebencian, kekerasan, atau pelecehan",
+  "Pornografi atau barang terlarang",
   "Spam",
 ];
 
@@ -327,7 +328,8 @@ function OwnerTools({ item }: { item: CatalogItem }) {
   const [error, setError] = useState("");
   if (item.isDemo || user?.handle !== item.creatorHandle) return null;
   return (
-    <div className="border-t border-garis pt-5">
+    <div className="space-y-5 border-t border-garis pt-5">
+      {item.kind !== "archive-zine" && <StockTools item={item} />}
       {asking ? (
         <div className="space-y-3">
           <p className="font-semibold">Turunkan karya ini? Tidak bisa dikembalikan.</p>
@@ -359,6 +361,69 @@ function OwnerTools({ item }: { item: CatalogItem }) {
         </p>
       )}
     </div>
+  );
+}
+
+/** Zine PDF tidak punya hitungan stok, jadi hanya tersedia atau tidak. */
+function StockTools({ item }: { item: CatalogItem }) {
+  const { setStock } = useZineStore();
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState<{ text: string; bad?: boolean } | null>(null);
+  const soldOut = item.stockStatus === "habis";
+  const counted = item.kind !== "shop-zine-pdf";
+
+  const save = async (left?: number) => {
+    setBusy(true);
+    setMessage(null);
+    const result = await setStock(item, left);
+    setBusy(false);
+    setMessage(result.ok ? { text: left === 0 ? "Ditandai habis." : "Stok tersimpan." } : { text: result.message, bad: true });
+  };
+
+  return (
+    <form
+      onSubmit={(e) => {
+        e.preventDefault();
+        const typed = String(new FormData(e.currentTarget).get("sisa") ?? "").trim();
+        void save(typed === "" ? undefined : Math.max(0, Math.floor(Number(typed))));
+      }}
+      className="space-y-3"
+    >
+      <p className="font-semibold">{soldOut ? "Barang ini ditandai habis" : "Stok barangmu"}</p>
+      {counted && (
+        <div>
+          <label htmlFor="sisa-stok" className="mb-1 block text-sm">
+            Sisa barang (kosongkan kalau tidak dihitung)
+          </label>
+          <input
+            key={`${item.stockStatus}-${item.stockCount}`}
+            id="sisa-stok"
+            name="sisa"
+            type="number"
+            inputMode="numeric"
+            min={0}
+            max={100000}
+            defaultValue={item.stockCount}
+            className="isian max-w-32"
+          />
+        </div>
+      )}
+      <div className="flex flex-wrap gap-2">
+        {(counted || soldOut) && (
+          <button type="submit" disabled={busy} className="tombol tombol-tinta">
+            {soldOut ? "Tersedia lagi" : "Simpan stok"}
+          </button>
+        )}
+        {!soldOut && (
+          <button type="button" disabled={busy} onClick={() => save(0)} className="tombol tombol-garis">
+            Tandai habis
+          </button>
+        )}
+      </div>
+      <p role="status" className={`text-sm font-medium ${message?.bad ? "text-merah" : ""}`}>
+        {message?.text}
+      </p>
+    </form>
   );
 }
 

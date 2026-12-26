@@ -72,6 +72,10 @@ interface ZineStore {
   deleteDraft: (id: string) => Promise<void>;
   publish: (item: CatalogItem) => Promise<Result & { slug?: string }>;
   unpublish: (item: CatalogItem) => Promise<Result>;
+  /** `left`: sisa barang; 0 berarti habis, kosong berarti tersedia tanpa hitungan. */
+  setStock: (item: CatalogItem, left?: number) => Promise<Result>;
+  /** Menghapus akun di server, atau profil dan karya di browser ini. Draf di perangkat tetap ada. */
+  deleteAccount: () => Promise<Result>;
   report: (payload: ReportPayload) => Promise<Result>;
   loadModeration: () => Promise<(Result & { data?: ModerationData })>;
   hideItem: (itemId: string, reason: string) => Promise<Result>;
@@ -401,6 +405,47 @@ export function ZineStoreProvider({ children }: { children: React.ReactNode }) {
     }
   };
 
+  const setStock: ZineStore["setStock"] = async (item, left) => {
+    const change = { stockStatus: left === 0 ? ("habis" as const) : ("tersedia" as const), stockCount: left || undefined };
+    try {
+      if (remoteItems.some((i) => i.id === item.id)) {
+        if (!client) return fail("Server belum dihubungkan.");
+        const saved = await cloud.updateStock(client, item.id, change.stockStatus, change.stockCount);
+        setRemoteItems((prev) => prev.map((i) => (i.id === item.id ? saved : i)));
+      } else {
+        const next = localItems.map((i) => (i.id === item.id ? { ...i, ...change } : i));
+        await writeDevice(KEYS.items, next);
+        setLocalItems(next);
+      }
+      return { ok: true };
+    } catch (error) {
+      return fail(`Stoknya belum berubah. ${reason(error)}`);
+    }
+  };
+
+  const deleteAccount: ZineStore["deleteAccount"] = async () => {
+    if (!user) return fail("Kamu belum masuk.");
+    try {
+      if (client && user.mode === "supabase") {
+        await cloud.deleteAccount(client, user.id);
+        setRemoteItems((prev) => prev.filter((i) => i.creatorHandle !== user.handle));
+        setRemoteCreators((prev) => prev.filter((c) => c.handle !== user.handle));
+        // Akunnya sudah tidak ada, jadi cukup sesi di browser ini yang dibuang.
+        await client.auth.signOut({ scope: "local" });
+      } else {
+        const items = localItems.filter((i) => i.creatorHandle !== user.handle);
+        await writeDevice(KEYS.items, items);
+        await writeDevice(KEYS.user, undefined);
+        setLocalItems(items);
+      }
+    } catch (error) {
+      return fail(`Akunmu belum terhapus. ${reason(error)}`);
+    }
+    setUser(null);
+    setIsModerator(false);
+    return { ok: true };
+  };
+
   const report: ZineStore["report"] = async (payload) => {
     try {
       if (client) {
@@ -494,6 +539,8 @@ export function ZineStoreProvider({ children }: { children: React.ReactNode }) {
         deleteDraft,
         publish,
         unpublish,
+        setStock,
+        deleteAccount,
         report,
         loadModeration,
         hideItem,

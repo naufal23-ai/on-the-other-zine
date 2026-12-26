@@ -20,6 +20,8 @@ const GROUPS = [
     title: "Bantuan",
     links: [
       { href: "/panduan-aman", label: "Aman bertransaksi" },
+      { href: "/aturan", label: "Aturan komunitas" },
+      { href: "/privasi", label: "Kebijakan privasi" },
       { href: "/akun", label: "Profilmu" },
     ],
   },

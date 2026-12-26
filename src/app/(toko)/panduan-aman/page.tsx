@@ -24,7 +24,7 @@ const SELLER = [
   ["Cek mutasi rekeningmu sendiri sebelum mengirim.", "Tangkapan layar bukti transfer mudah dipalsukan."],
   ["Jangan buka tautan “konfirmasi pembayaran” dari pembeli.", "Pembayaran yang sah terlihat di aplikasi bankmu sendiri."],
   ["Kirim nomor resi setelah barang dikirim.", "Untuk zine PDF, kirim berkasnya hanya ke pembeli yang sudah membayar."],
-  ["Turunkan barang yang sudah terjual.", "Supaya tidak ada yang membayar untuk barang yang sudah tidak ada."],
+  ["Tandai habis barang yang sudah terjual.", "Supaya tidak ada yang membayar untuk barang yang sudah tidak ada."],
 ];
 
 function Steps({ items }: { items: string[][] }) {

@@ -262,6 +262,24 @@ begin
 end;
 $$;
 
+-- 4c. Hapus akun ----------------------------------------------------------------
+-- Menghapus akun yang sedang masuk. Profil, karya, dan draf ikut terhapus lewat
+-- "on delete cascade"; laporan dan catatan moderasi tersisa tanpa nama akun.
+-- Gambarnya dihapus lebih dulu dari browser, karena Storage punya API sendiri.
+create or replace function public.hapus_akun()
+returns void
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  if auth.uid() is null then
+    raise exception 'Masuk dulu untuk menghapus akun.' using errcode = '42501';
+  end if;
+  delete from auth.users where id = auth.uid();
+end;
+$$;
+
 -- 5. Hak akses ----------------------------------------------------------------
 alter table public.profiles enable row level security;
 alter table public.zine_projects enable row level security;
@@ -279,6 +297,8 @@ grant insert on public.content_reports to anon, authenticated;
 grant select on public.content_reports, public.moderators, public.moderation_log to authenticated;
 revoke execute on function public.sembunyikan_karya(uuid, text), public.tampilkan_karya(uuid),
   public.tandai_laporan(uuid, text, text) from public, anon;
+revoke execute on function public.hapus_akun() from public, anon;
+grant execute on function public.hapus_akun() to authenticated;
 grant execute on function public.is_moderator() to anon, authenticated;
 grant execute on function public.sembunyikan_karya(uuid, text), public.tampilkan_karya(uuid),
   public.tandai_laporan(uuid, text, text) to authenticated;

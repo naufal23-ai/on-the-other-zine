@@ -33,6 +33,8 @@ Tanpa konfigurasi apa pun, situs berjalan penuh dalam **mode lokal**: draf, kary
    ```
    Meja moderasinya ada di `/moderasi`. ID akunmu juga tampil di halaman itu bila belum jadi moderator.
 
+Isi `NEXT_PUBLIC_CONTACT_EMAIL` dengan alamat khusus pengelola; alamat itu tampil untuk umum di `/privasi` dan `/aturan`.
+
 Saat rilis, isi `NEXT_PUBLIC_SITE_URL` (misalnya `https://domainmu.id`) supaya sitemap, robots, dan gambar bagikan memakai domain asli.
 
 ## Perintah

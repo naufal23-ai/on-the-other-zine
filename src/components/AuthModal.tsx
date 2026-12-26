@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useState } from "react";
 import { Dialog } from "@/components/Dialog";
 import { useZineStore } from "@/lib/store";
@@ -19,7 +20,7 @@ export function AuthModal() {
 }
 
 function OnlineForm() {
-  const { signInWithEmail, signInWithGoogle, authNotice } = useZineStore();
+  const { signInWithEmail, signInWithGoogle, authNotice, setAuthOpen } = useZineStore();
   const [email, setEmail] = useState("");
   const [state, setState] = useState<"idle" | "sending" | "sent">("idle");
   const [error, setError] = useState("");
@@ -80,6 +81,17 @@ function OnlineForm() {
           {state === "sending" ? "Mengirim…" : "Kirim tautan masuk"}
         </button>
       </form>
+      <p className="mt-4 text-sm text-tinta-2">
+        Dengan masuk, kamu setuju dengan{" "}
+        <Link href="/aturan" onClick={() => setAuthOpen(false)} className="font-semibold text-tinta underline">
+          aturan komunitas
+        </Link>{" "}
+        dan{" "}
+        <Link href="/privasi" onClick={() => setAuthOpen(false)} className="font-semibold text-tinta underline">
+          kebijakan privasi
+        </Link>
+        .
+      </p>
       {error && (
         <p role="alert" className="mt-3 text-sm font-medium text-merah">
           {error}
