@@ -1,0 +1,630 @@
+"use client";
+
+import {
+  ArrowLeft,
+  ImagePlus,
+  MousePointer2,
+  Pencil,
+  Printer,
+  Redo2,
+  Store,
+  Sticker,
+  Type,
+  Undo2,
+  X,
+} from "lucide-react";
+import Link from "next/link";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Dialog } from "@/components/Dialog";
+import { FoldDemo } from "@/components/FoldDemo";
+import { PageCanvas } from "@/components/PageCanvas";
+import { pageSizeMm, posterSizeMm } from "@/lib/imposition";
+import { importImage } from "@/lib/import-files";
+import { ensureFonts } from "@/lib/render/fonts";
+import { zinePageSource } from "@/lib/render/page";
+import { STICKERS } from "@/lib/render/stickers";
+import { blankPage, newId } from "@/lib/starter";
+import { useZineStore } from "@/lib/store";
+import { BOOKLET_PAGE_COUNTS, ZINE_TEMPLATES, pageLabel } from "@/lib/templates";
+import type { CanvasElement, StickerKind, ZinePage, ZineProject } from "@/types/zine";
+import { ElementInspector, PageInspector, Swatches, describeElement } from "./Inspector";
+import { PrintPanel } from "./PrintPanel";
+import { PublishPanel } from "./PublishPanel";
+import { Stage, type Pen } from "./Stage";
+import { StickerThumb } from "./StickerThumb";
+import { getPage, restack, topZ, useProject, withElement, withPage } from "./useProject";
+
+type Panel = "lipat" | "cetak" | "pasang" | null;
+
+/** Huruf isi yang nyaman dibaca, di halaman kecil maupun poster. */
+const bodySize = (pageMm: number) => Math.round(Math.max(10, Math.min(20, 1050 / pageMm)));
+
+function Thumb({
+  page,
+  aspect,
+  active,
+  number,
+  onPick,
+}: {
+  page: ZinePage;
+  aspect: number;
+  active: boolean;
+  number: string;
+  onPick: () => void;
+}) {
+  const source = useMemo(() => zinePageSource(page), [page]);
+  const ref = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (active) ref.current?.scrollIntoView({ block: "nearest", inline: "nearest" });
+  }, [active]);
+  return (
+    <button
+      ref={ref}
+      type="button"
+      onClick={onPick}
+      aria-current={active ? "page" : undefined}
+      aria-label={page.label}
+      className="group shrink-0 rounded-[3px] p-1.5 aria-[current=page]:bg-riso aria-[current=page]:text-pekat"
+    >
+      <span className="block w-12 shadow-kertas lg:w-14">
+        <PageCanvas source={source} aspect={aspect} label="" background={page.backgroundColor} />
+      </span>
+      <span className="mt-1 block text-center font-mono text-[0.6875rem] group-aria-[current=page]:font-bold">
+        {number}
+      </span>
+    </button>
+  );
+}
+
+export function Studio({ initial }: { initial: ZineProject }) {
+  const { project, change, undo, redo, canUndo, canRedo } = useProject(initial);
+  const { saveDraft, saveDraftToAccount, user } = useZineStore();
+  const [pageIndex, setPageIndex] = useState(0);
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [tool, setTool] = useState<"pilih" | "coret" | "stiker">("pilih");
+  const [pen, setPen] = useState<Pen>({ color: "#161513", width: 5 });
+  const [panel, setPanel] = useState<Panel>(null);
+  const [save, setSave] = useState<"tersimpan" | "menyimpan" | "gagal">("tersimpan");
+  const [notice, setNotice] = useState("");
+  const [sheetOpen, setSheetOpen] = useState(false);
+  const fileInput = useRef<HTMLInputElement>(null);
+
+  const template = ZINE_TEMPLATES[project.templateId];
+  const hasPoster = project.templateId === "poster-fold";
+  const lastIndex = project.pages.length - 1 + (hasPoster ? 1 : 0);
+  const index = Math.min(pageIndex, lastIndex);
+  const isPoster = index >= project.pages.length;
+  const page = getPage(project, index);
+  const size = useMemo(
+    () =>
+      isPoster
+        ? posterSizeMm(project.paperSize, project.includeBleedMarks)
+        : pageSizeMm(project.templateId, project.paperSize, project.includeBleedMarks),
+    [isPoster, project.paperSize, project.includeBleedMarks, project.templateId]
+  );
+  const pageMm = pageSizeMm(project.templateId, project.paperSize, project.includeBleedMarks);
+  const selected = page.elements.find((el) => el.id === selectedId) ?? null;
+
+  useEffect(() => {
+    void ensureFonts();
+  }, []);
+
+  // Simpan otomatis di perangkat setiap kali berhenti mengubah.
+  const firstRender = useRef(true);
+  useEffect(() => {
+    if (firstRender.current) {
+      firstRender.current = false;
+      return;
+    }
+    setSave("menyimpan");
+    const timer = setTimeout(async () => {
+      const result = await saveDraft(project);
+      setSave(result.ok ? "tersimpan" : "gagal");
+      if (!result.ok) setNotice(result.message);
+    }, 700);
+    return () => clearTimeout(timer);
+  }, [project, saveDraft]);
+
+  useEffect(() => {
+    if (save === "tersimpan") return;
+    const warn = (e: BeforeUnloadEvent) => e.preventDefault();
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [save]);
+
+  const goTo = useCallback((next: number) => {
+    setPageIndex(next);
+    setSelectedId(null);
+    setEditingId(null);
+    setSheetOpen(false);
+  }, []);
+
+  const editPage = useCallback(
+    (mutate: (p: ZinePage) => ZinePage, key?: string) =>
+      change((p) => withPage(p, index, mutate), key && `${index}-${key}`),
+    [change, index]
+  );
+
+  const patchElement = useCallback(
+    (id: string, patch: Partial<CanvasElement>, key = "") =>
+      editPage(
+        (p) => withElement(p, id, (el) => ({ ...el, ...patch }) as CanvasElement),
+        key && `${id}-${key}`
+      ),
+    [editPage]
+  );
+
+  const add = useCallback(
+    (el: CanvasElement) => {
+      editPage((p) => ({ ...p, elements: [...p.elements, { ...el, zIndex: topZ(p) }] }));
+      setSelectedId(el.id);
+      setTool("pilih");
+    },
+    [editPage]
+  );
+
+  const remove = useCallback(
+    (id: string) => {
+      editPage((p) => ({ ...p, elements: p.elements.filter((el) => el.id !== id) }));
+      setSelectedId(null);
+      setSheetOpen(false);
+    },
+    [editPage]
+  );
+
+  const duplicate = useCallback(
+    (el: CanvasElement) =>
+      add({ ...structuredClone(el), id: newId(el.type), x: el.x + 4, y: el.y + 4 }),
+    [add]
+  );
+
+  const addText = () => {
+    const id = newId("teks");
+    add({
+      id,
+      type: "text",
+      text: "Tulis di sini",
+      x: 10,
+      y: 38,
+      width: 80,
+      height: 10,
+      rotation: 0,
+      zIndex: 1,
+      font: page.elements.some((el) => el.type === "text") ? "buku" : "potong",
+      fontSize: page.elements.some((el) => el.type === "text") ? bodySize(size.w) : 44,
+      color: "#161513",
+      align: "left",
+      weight: page.elements.some((el) => el.type === "text") ? "normal" : "bold",
+    });
+    setEditingId(id);
+  };
+
+  const addSticker = (kind: StickerKind) => {
+    const spec = STICKERS[kind];
+    const height = spec.w * spec.ratio * (size.w / size.h);
+    add({
+      id: newId("stiker"),
+      type: "sticker",
+      sticker: kind,
+      color: spec.color,
+      label: spec.text ?? "",
+      x: 50 - spec.w / 2,
+      y: 50 - height / 2,
+      width: spec.w,
+      height,
+      rotation: kind === "scissor-guide" ? 0 : -5,
+      zIndex: 1,
+    });
+  };
+
+  const addPhotos = useCallback(
+    async (files: File[]) => {
+      setNotice("");
+      for (const file of files) {
+        try {
+          const { imageUrl, aspect } = await importImage(file);
+          let width = 80;
+          let height = ((width / 100) * size.w) / aspect / size.h * 100;
+          if (height > 80) {
+            width *= 80 / height;
+            height = 80;
+          }
+          add({
+            id: newId("foto"),
+            type: "image",
+            src: imageUrl,
+            alt: file.name.replace(/\.[^.]+$/, ""),
+            filter: "none",
+            opacity: 1,
+            x: 50 - width / 2,
+            y: 50 - height / 2,
+            width,
+            height,
+            rotation: 0,
+            zIndex: 1,
+          });
+        } catch (error) {
+          setNotice(error instanceof Error ? error.message : "Foto tidak bisa dibuka.");
+        }
+      }
+    },
+    [add, size.w, size.h]
+  );
+
+  // Tempel gambar dari papan klip.
+  useEffect(() => {
+    const onPaste = (e: ClipboardEvent) => {
+      const files = [...(e.clipboardData?.files ?? [])].filter((f) => f.type.startsWith("image/"));
+      if (files.length && !panel) {
+        e.preventDefault();
+        void addPhotos(files);
+      }
+    };
+    window.addEventListener("paste", onPaste);
+    return () => window.removeEventListener("paste", onPaste);
+  }, [addPhotos, panel]);
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const typing = (e.target as HTMLElement).closest("input:not([type=range]), textarea, select");
+      if (typing || panel || !(e.ctrlKey || e.metaKey)) return;
+      const key = e.key.toLowerCase();
+      if (key === "z") {
+        e.preventDefault();
+        if (e.shiftKey) redo();
+        else undo();
+      } else if (key === "y") {
+        e.preventDefault();
+        redo();
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [undo, redo, panel]);
+
+  const onStageKey = (e: React.KeyboardEvent) => {
+    if (e.key === "Escape") {
+      setSelectedId(null);
+      setTool("pilih");
+      return;
+    }
+    if (!selected) return;
+    const step = e.shiftKey ? 2.5 : 0.5;
+    const moves: Record<string, [number, number]> = {
+      ArrowLeft: [-step, 0],
+      ArrowRight: [step, 0],
+      ArrowUp: [0, -step],
+      ArrowDown: [0, step],
+    };
+    const move = moves[e.key];
+    if (move) {
+      e.preventDefault();
+      patchElement(selected.id, { x: selected.x + move[0], y: selected.y + move[1] }, "panah");
+    } else if (e.key === "Delete" || e.key === "Backspace") {
+      e.preventDefault();
+      remove(selected.id);
+    } else if (e.key === "Enter" && selected.type === "text") {
+      e.preventDefault();
+      setEditingId(selected.id);
+    } else if (e.key.toLowerCase() === "d" && (e.ctrlKey || e.metaKey)) {
+      e.preventDefault();
+      duplicate(selected);
+    }
+  };
+
+  const swapPage = (direction: 1 | -1) => {
+    const to = index + direction;
+    change((p) => {
+      const pages = [...p.pages];
+      [pages[index], pages[to]] = [pages[to], pages[index]];
+      return {
+        ...p,
+        pages: pages.map((pg, i) => ({ ...pg, label: pageLabel(p.templateId, i, pages.length) })),
+      };
+    });
+    goTo(to);
+  };
+
+  const resizeBooklet = (count: number) => {
+    change((p) => {
+      const inner = p.pages.slice(0, -1);
+      const back = p.pages[p.pages.length - 1];
+      while (inner.length < count - 1) inner.push(blankPage(inner.length, p.templateId, count));
+      const pages = [...inner.slice(0, count - 1), back];
+      return {
+        ...p,
+        pages: pages.map((pg, i) => ({ ...pg, label: pageLabel(p.templateId, i, count) })),
+      };
+    });
+    goTo(Math.min(index, count - 1));
+  };
+
+  const inspector = selected ? (
+    <ElementInspector
+      el={selected}
+      onChange={(patch, key) => patchElement(selected.id, patch, key)}
+      onRestack={(d) => editPage((p) => restack(p, selected.id, d))}
+      onDuplicate={() => duplicate(selected)}
+      onRemove={() => remove(selected.id)}
+    />
+  ) : (
+    <PageInspector
+      page={page}
+      isPoster={isPoster}
+      canMoveLeft={index > 0}
+      canMoveRight={index < project.pages.length - 1}
+      onBackground={(backgroundColor) => editPage((p) => ({ ...p, backgroundColor }), "latar")}
+      onMove={swapPage}
+      onClear={() => editPage((p) => ({ ...p, elements: [] }))}
+      onSelect={setSelectedId}
+      pageCount={
+        project.templateId === "saddle-stitch"
+          ? { value: project.pages.length, options: BOOKLET_PAGE_COUNTS, onChange: resizeBooklet }
+          : undefined
+      }
+    />
+  );
+
+  const toolButton =
+    "flex min-h-14 flex-1 flex-col items-center justify-center gap-1 rounded-[3px] px-2 text-[0.8125rem] font-semibold hover:bg-kertas-redup aria-pressed:bg-tinta aria-pressed:text-kertas-terang lg:w-20 lg:flex-none";
+
+  const tools = (
+    <>
+      <button type="button" aria-pressed={tool === "pilih"} onClick={() => setTool("pilih")} className={toolButton}>
+        <MousePointer2 className="size-5" /> Pilih
+      </button>
+      <button type="button" onClick={addText} className={toolButton}>
+        <Type className="size-5" /> Teks
+      </button>
+      <button type="button" onClick={() => fileInput.current?.click()} className={toolButton}>
+        <ImagePlus className="size-5" /> Foto
+      </button>
+      <button
+        type="button"
+        aria-pressed={tool === "stiker"}
+        onClick={() => setTool(tool === "stiker" ? "pilih" : "stiker")}
+        className={toolButton}
+      >
+        <Sticker className="size-5" /> Stiker
+      </button>
+      <button
+        type="button"
+        aria-pressed={tool === "coret"}
+        onClick={() => {
+          setSelectedId(null);
+          setTool(tool === "coret" ? "pilih" : "coret");
+        }}
+        className={toolButton}
+      >
+        <Pencil className="size-5" /> Coret
+      </button>
+    </>
+  );
+
+  return (
+    <div className="grid h-dvh grid-cols-[minmax(0,1fr)] grid-rows-[auto_minmax(0,1fr)_auto] overflow-hidden bg-kertas-terang lg:grid-rows-[auto_minmax(0,1fr)]">
+      <header className="z-20 flex items-center gap-1 border-b border-garis px-2 py-2 sm:gap-2 sm:px-4">
+        <Link
+          href="/maker"
+          aria-label="Kembali ke daftar zine"
+          className="grid size-11 shrink-0 place-items-center rounded-[3px] hover:bg-kertas-redup"
+        >
+          <ArrowLeft className="size-5" />
+        </Link>
+        <div className="min-w-0 flex-1">
+          <input
+            aria-label="Judul zine"
+            value={project.title}
+            maxLength={100}
+            onChange={(e) => change((p) => ({ ...p, title: e.target.value }), "judul")}
+            className="judul w-full max-w-md truncate rounded-[3px] bg-transparent px-1.5 text-xl hover:bg-kertas-redup sm:text-2xl"
+          />
+          <p role="status" className="truncate px-1.5 text-xs text-tinta-2">
+            {save === "menyimpan"
+              ? "Menyimpan…"
+              : save === "gagal"
+                ? "Belum tersimpan"
+                : `${template.name}, tersimpan di perangkat ini`}
+          </p>
+        </div>
+        <button type="button" onClick={undo} disabled={!canUndo} aria-label="Urungkan" title="Urungkan (Ctrl+Z)" className="grid size-11 shrink-0 place-items-center rounded-[3px] hover:bg-kertas-redup disabled:opacity-35">
+          <Undo2 className="size-5" />
+        </button>
+        <button type="button" onClick={redo} disabled={!canRedo} aria-label="Ulangi" title="Ulangi (Ctrl+Shift+Z)" className="grid size-11 shrink-0 place-items-center rounded-[3px] hover:bg-kertas-redup disabled:opacity-35 max-sm:hidden">
+          <Redo2 className="size-5" />
+        </button>
+        {user?.mode === "supabase" && (
+          <button
+            type="button"
+            className="tombol tombol-garis max-lg:hidden"
+            onClick={async () => {
+              const result = await saveDraftToAccount(project);
+              setNotice(result.ok ? "Tersimpan ke akunmu." : result.message);
+            }}
+          >
+            Simpan ke akun
+          </button>
+        )}
+        <button type="button" onClick={() => setPanel("lipat")} className="tombol tombol-garis px-3 max-sm:min-w-11 sm:px-4">
+          Lipat
+        </button>
+        <button type="button" onClick={() => setPanel("pasang")} aria-label="Pasang di rak" className="tombol tombol-garis px-3 sm:px-4">
+          <Store className="size-5" />
+          <span className="max-lg:hidden">Pasang di rak</span>
+        </button>
+        <button type="button" onClick={() => setPanel("cetak")} aria-label="Cetak" className="tombol tombol-utama px-3 sm:px-4">
+          <Printer className="size-5" />
+          <span className="max-sm:hidden">Cetak</span>
+        </button>
+      </header>
+
+      <div className="grid min-h-0 grid-cols-[minmax(0,1fr)] lg:grid-cols-[auto_minmax(0,1fr)_20rem]">
+        <nav aria-label="Alat" className="hidden flex-col gap-1 border-r border-garis p-2 lg:flex">
+          {tools}
+        </nav>
+
+        <div
+          className="alas-potong relative grid min-h-0 min-w-0 grid-rows-[minmax(0,1fr)_auto]"
+          onDragOver={(e) => e.preventDefault()}
+          onDrop={(e) => {
+            e.preventDefault();
+            void addPhotos([...e.dataTransfer.files]);
+          }}
+        >
+          <div className={`min-h-0 px-10 sm:p-14 ${sheetOpen ? "py-5" : "py-12"}`}>
+            <Stage
+              page={page}
+              sizeMm={size}
+              selectedId={selectedId}
+              editingId={editingId}
+              pen={tool === "coret" ? pen : null}
+              onSelect={setSelectedId}
+              onEdit={setEditingId}
+              onChange={patchElement}
+              onRemove={remove}
+              onDoodle={(doodle) => {
+                editPage((p) => ({
+                  ...p,
+                  elements: [...p.elements, { ...doodle, id: newId("coret"), zIndex: topZ(p) }],
+                }));
+              }}
+              onKeyDown={onStageKey}
+            />
+          </div>
+
+          {tool === "stiker" && (
+            <div className="absolute inset-x-3 bottom-32 z-10 bg-kertas-terang p-3 shadow-angkat lg:inset-x-auto lg:top-3 lg:bottom-auto lg:left-3 lg:w-72">
+              <div className="mb-2 flex items-center justify-between">
+                <h2 className="font-bold">Pilih stiker</h2>
+                <button type="button" onClick={() => setTool("pilih")} aria-label="Tutup stiker" className="grid size-9 place-items-center">
+                  <X className="size-4" />
+                </button>
+              </div>
+              <ul className="grid grid-cols-4 gap-1.5 lg:grid-cols-3">
+                {(Object.keys(STICKERS) as StickerKind[]).map((kind) => (
+                  <li key={kind}>
+                    <button
+                      type="button"
+                      onClick={() => addSticker(kind)}
+                      className="w-full rounded-[3px] p-1.5 text-center text-xs hover:bg-kertas-redup"
+                    >
+                      <StickerThumb kind={kind} />
+                      {STICKERS[kind].label}
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+
+          {tool === "coret" && (
+            <div className="absolute inset-x-3 top-3 z-10 space-y-3 bg-kertas-terang p-3 shadow-angkat lg:inset-x-auto lg:left-3 lg:w-72">
+              <Swatches label="Warna spidol" value={pen.color} onPick={(color) => setPen((p) => ({ ...p, color }))} />
+              <div>
+                <label htmlFor="tebal-spidol" className="label">
+                  Tebal spidol
+                </label>
+                <input
+                  id="tebal-spidol"
+                  type="range"
+                  min={1}
+                  max={24}
+                  value={pen.width}
+                  onChange={(e) => setPen((p) => ({ ...p, width: Number(e.target.value) }))}
+                  className="geser"
+                />
+              </div>
+            </div>
+          )}
+
+          {notice && (
+            <p role="alert" className="absolute inset-x-3 top-3 z-20 mx-auto flex max-w-lg items-center gap-3 bg-kertas-terang p-3 shadow-angkat">
+              <span className="flex-1">{notice}</span>
+              <button type="button" onClick={() => setNotice("")} aria-label="Tutup pesan" className="grid size-9 place-items-center">
+                <X className="size-4" />
+              </button>
+            </p>
+          )}
+
+          <nav aria-label="Halaman" className={`overflow-x-auto bg-kertas-terang/95 px-2 py-1.5 ${sheetOpen ? "max-lg:hidden" : ""}`}>
+            <div className="mx-auto flex w-max items-end gap-0.5">
+              {project.pages.map((p, i) => (
+                <Thumb key={p.id} page={p} aspect={pageMm.w / pageMm.h} active={i === index} number={String(i + 1)} onPick={() => goTo(i)} />
+              ))}
+              {hasPoster && (
+                <Thumb page={project.posterBack} aspect={pageMm.w / pageMm.h} active={isPoster} number="Poster" onPick={() => goTo(project.pages.length)} />
+              )}
+            </div>
+          </nav>
+        </div>
+
+        <aside aria-label="Pengaturan" className="hidden min-h-0 overflow-y-auto border-l border-garis p-5 lg:block">
+          <h2 className="judul mb-5 truncate text-2xl">
+            {selected ? describeElement(selected) : page.label}
+          </h2>
+          {inspector}
+        </aside>
+      </div>
+
+      {/* HP: deretan alat di bawah, pengaturan naik dari bawah. */}
+      <div className="z-20 border-t border-garis lg:hidden">
+        <button
+          type="button"
+          onClick={() => setSheetOpen((v) => !v)}
+          aria-expanded={sheetOpen}
+          className="flex min-h-11 w-full items-center justify-between gap-3 bg-kertas px-4 text-left text-sm font-semibold"
+        >
+          <span className="truncate">{selected ? describeElement(selected) : page.label}</span>
+          <span className="shrink-0 underline">{sheetOpen ? "Tutup" : "Atur"}</span>
+        </button>
+        {sheetOpen && <div className="max-h-[38dvh] overflow-y-auto p-4">{inspector}</div>}
+        <nav aria-label="Alat" className="flex gap-1 p-1.5">
+          {tools}
+        </nav>
+      </div>
+
+      <input
+        ref={fileInput}
+        type="file"
+        accept="image/jpeg,image/png,image/webp"
+        multiple
+        hidden
+        onChange={(e) => {
+          const files = [...(e.target.files ?? [])];
+          e.target.value = "";
+          void addPhotos(files);
+        }}
+      />
+
+      <Dialog open={panel === "lipat"} onClose={() => setPanel(null)} title="Coba lipat" className="max-h-[94dvh] w-[min(64rem,calc(100vw-1.5rem))]">
+        <div className="alas-potong p-4 text-white sm:p-7">
+          <FoldDemo project={project} autoplay stageClassName="h-[min(56dvh,34rem)]" />
+        </div>
+        <ol className="grid gap-x-8 gap-y-3 p-5 sm:grid-cols-2 sm:p-7">
+          {template.foldingSteps.map((step, i) => (
+            <li key={step} className="flex gap-3">
+              <span className="judul text-3xl text-riso-gelap">{i + 1}</span>
+              <span>{step}</span>
+            </li>
+          ))}
+        </ol>
+      </Dialog>
+
+      <Dialog open={panel === "cetak"} onClose={() => setPanel(null)} title="Siapkan untuk dicetak" className="max-h-[94dvh] w-[min(74rem,calc(100vw-1.5rem))]">
+        <PrintPanel
+          project={project}
+          onChange={(patch, key) => change((p) => ({ ...p, ...patch }), key)}
+          onGoToPage={(i) => {
+            setPanel(null);
+            goTo(i);
+          }}
+        />
+      </Dialog>
+
+      <Dialog open={panel === "pasang"} onClose={() => setPanel(null)} title="Pasang di rak" className="max-h-[94dvh] w-[min(44rem,calc(100vw-1.5rem))]">
+        <PublishPanel project={project} onDone={() => setPanel(null)} />
+      </Dialog>
+    </div>
+  );
+}

@@ -1,0 +1,625 @@
+import type { PDFFont, PDFPage, RGB } from "pdf-lib";
+import type {
+  PaperSizeId,
+  PaperStockId,
+  PrintColorMode,
+  ZineProject,
+  ZineTemplateId,
+} from "@/types/zine";
+import {
+  bleedInPageSpace,
+  impose,
+  type Imposition,
+  type PlacedPage,
+  type SheetSide,
+} from "@/lib/imposition";
+import { applyColorPass, context2d, createCanvas, type ColorPass } from "@/lib/render/images";
+import { zinePageSource, type PageSource } from "@/lib/render/page";
+import { ZINE_TEMPLATES, describeJob, paperLabel } from "@/lib/templates";
+
+const PT = 72 / 25.4;
+const DPI = 300;
+/** Batas luas kanvas Safari iOS. */
+const MAX_PIXELS = 16_000_000;
+
+export interface PrintJob {
+  title: string;
+  author: string;
+  templateId: ZineTemplateId;
+  paperSize: PaperSizeId;
+  paperStock: PaperStockId;
+  colorMode: PrintColorMode;
+  withMarks: boolean;
+  withFoldLines: boolean;
+  withCard: boolean;
+  pages: PageSource[];
+  poster?: PageSource;
+}
+
+export function jobFromProject(project: ZineProject): PrintJob {
+  return {
+    title: project.title,
+    author: project.authorName,
+    templateId: project.templateId,
+    paperSize: project.paperSize,
+    paperStock: project.paperStock,
+    colorMode: project.colorMode,
+    withMarks: project.includeBleedMarks,
+    withFoldLines: project.includeFoldLines,
+    withCard: project.includeOperatorSheet,
+    pages: project.pages.map(zinePageSource),
+    poster:
+      project.templateId === "poster-fold"
+        ? zinePageSource(project.posterBack)
+        : undefined,
+  };
+}
+
+const PASSES: Record<PrintColorMode, Array<{ pass: ColorPass; plate?: string }>> = {
+  "full-color": [{ pass: "full-color" }],
+  "bw-photocopy": [{ pass: "bw" }],
+  "riso-2color": [
+    { pass: "plate-pink", plate: "Fluorescent Pink" },
+    { pass: "plate-blue", plate: "Blue" },
+  ],
+};
+
+/** Satu halaman jadi gambar yang sudah searah lembar cetak, bleed termasuk. */
+function rasterizeCell(
+  cell: PlacedPage,
+  source: PageSource,
+  pass: ColorPass
+): HTMLCanvasElement {
+  const wMm = cell.w + cell.bleed.left + cell.bleed.right;
+  const hMm = cell.h + cell.bleed.top + cell.bleed.bottom;
+  const wanted = DPI / 25.4;
+  const scale = Math.min(wanted, Math.sqrt(MAX_PIXELS / (wMm * hMm)));
+
+  const canvas = createCanvas(wMm * scale, hMm * scale);
+  const ctx = context2d(canvas);
+  ctx.fillStyle = "#ffffff";
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  ctx.scale(canvas.width / wMm, canvas.height / hMm);
+  ctx.translate(cell.bleed.left + cell.w / 2, cell.bleed.top + cell.h / 2);
+  ctx.rotate((cell.rotation * Math.PI) / 180);
+
+  const sideways = cell.rotation === 90;
+  const pageW = (sideways ? cell.h : cell.w) * scale;
+  const pageH = (sideways ? cell.w : cell.h) * scale;
+  const bleed = bleedInPageSpace(cell);
+  ctx.scale(1 / scale, 1 / scale);
+  ctx.translate(-pageW / 2, -pageH / 2);
+  source.draw(ctx, pageW, pageH, {
+    top: bleed.top * scale,
+    right: bleed.right * scale,
+    bottom: bleed.bottom * scale,
+    left: bleed.left * scale,
+  });
+  applyColorPass(canvas, pass);
+  return canvas;
+}
+
+function toJpeg(canvas: HTMLCanvasElement): Promise<Uint8Array> {
+  return new Promise((resolve, reject) => {
+    canvas.toBlob(
+      async (blob) => {
+        if (!blob) {
+          reject(new Error("Memori perangkat tidak cukup untuk ukuran kertas ini."));
+          return;
+        }
+        resolve(new Uint8Array(await blob.arrayBuffer()));
+      },
+      "image/jpeg",
+      0.93
+    );
+  });
+}
+
+type Fonts = { regular: PDFFont; bold: PDFFont };
+
+/** Pena berukuran milimeter dengan titik nol di kiri atas, seperti penggaris. */
+class Pen {
+  constructor(
+    private page: PDFPage,
+    private fonts: Fonts,
+    private rgb: (r: number, g: number, b: number) => RGB,
+    private degrees: typeof import("pdf-lib").degrees
+  ) {}
+
+  private y(mm: number) {
+    return this.page.getHeight() - mm * PT;
+  }
+
+  private grey(level: number) {
+    return this.rgb(level, level, level);
+  }
+
+  /** Font bawaan PDF tidak punya emoji atau aksara lain; yang asing dibuang. */
+  private clean(text: string, font: PDFFont): string {
+    return [...text]
+      .filter((ch) => {
+        try {
+          font.encodeText(ch);
+          return true;
+        } catch {
+          return false;
+        }
+      })
+      .join("");
+  }
+
+  text(
+    value: string,
+    x: number,
+    y: number,
+    size: number,
+    opts: { bold?: boolean; grey?: number; maxW?: number; leading?: number } = {}
+  ): number {
+    const font = opts.bold ? this.fonts.bold : this.fonts.regular;
+    const pt = size * PT;
+    const leading = (opts.leading ?? 1.35) * size;
+    const lines: string[] = [];
+    let line = "";
+    for (const word of this.clean(value, font).split(" ")) {
+      const next = line ? `${line} ${word}` : word;
+      if (opts.maxW && line && font.widthOfTextAtSize(next, pt) > opts.maxW * PT) {
+        lines.push(line);
+        line = word;
+      } else {
+        line = next;
+      }
+    }
+    lines.push(line);
+    lines.forEach((l, i) =>
+      this.page.drawText(l, {
+        x: x * PT,
+        y: this.y(y + size * 0.78 + i * leading),
+        size: pt,
+        font,
+        color: this.grey(opts.grey ?? 0.08),
+      })
+    );
+    return y + lines.length * leading;
+  }
+
+  centered(value: string, cx: number, cy: number, size: number, rotation = 0) {
+    const pt = size * PT;
+    const half = this.fonts.bold.widthOfTextAtSize(value, pt) / 2;
+    const rise = pt * 0.36;
+    // pdf-lib memutar berlawanan jarum jam dari titik awal garis dasar.
+    const angle = (-rotation * Math.PI) / 180;
+    const dx = -half * Math.cos(angle) + rise * Math.sin(angle);
+    const dy = -half * Math.sin(angle) - rise * Math.cos(angle);
+    this.page.drawText(value, {
+      x: cx * PT + dx,
+      y: this.y(cy) + dy,
+      size: pt,
+      font: this.fonts.bold,
+      rotate: this.degrees(-rotation),
+      color: this.grey(0.08),
+    });
+  }
+
+  line(
+    x1: number,
+    y1: number,
+    x2: number,
+    y2: number,
+    opts: { width?: number; dash?: number[]; grey?: number } = {}
+  ) {
+    this.page.drawLine({
+      start: { x: x1 * PT, y: this.y(y1) },
+      end: { x: x2 * PT, y: this.y(y2) },
+      thickness: (opts.width ?? 0.1) * PT,
+      color: this.grey(opts.grey ?? 0),
+      dashArray: opts.dash?.map((d) => d * PT),
+    });
+  }
+
+  rect(
+    x: number,
+    y: number,
+    w: number,
+    h: number,
+    opts: { fill?: number; stroke?: number; width?: number } = {}
+  ) {
+    this.page.drawRectangle({
+      x: x * PT,
+      y: this.y(y + h),
+      width: w * PT,
+      height: h * PT,
+      color: opts.fill === undefined ? undefined : this.grey(opts.fill),
+      borderColor: opts.stroke === undefined ? undefined : this.grey(opts.stroke),
+      borderWidth: opts.stroke === undefined ? 0 : (opts.width ?? 0.2) * PT,
+    });
+  }
+
+  circle(cx: number, cy: number, r: number, width: number) {
+    this.page.drawCircle({
+      x: cx * PT,
+      y: this.y(cy),
+      size: r * PT,
+      borderWidth: width * PT,
+      borderColor: this.grey(0),
+    });
+  }
+
+  image(img: Parameters<PDFPage["drawImage"]>[0], x: number, y: number, w: number, h: number) {
+    this.page.drawImage(img, {
+      x: x * PT,
+      y: this.y(y + h),
+      width: w * PT,
+      height: h * PT,
+    });
+  }
+
+  scissors(x: number, y: number, size: number) {
+    const s = size / 10;
+    for (const d of [-1, 1]) {
+      this.circle(x + 1.6 * s, y + d * 2 * s, 1.3 * s, 0.35 * s);
+      this.line(x + 2.8 * s, y + d * 1.4 * s, x + 10 * s, y - d * 1.6 * s, {
+        width: 0.5 * s,
+      });
+    }
+  }
+}
+
+function drawMarks(pen: Pen, plan: Imposition, side: SheetSide) {
+  const g = plan.geometry;
+  if (!g.hasMarks) return;
+  const from = g.bleed;
+  const to = g.bleed + 5;
+  const [l, t] = [g.trimX, g.trimY];
+  const [r, b] = [l + g.trimW, t + g.trimH];
+  for (const x of [l, r]) {
+    pen.line(x, t - to, x, t - from);
+    pen.line(x, b + from, x, b + to);
+  }
+  for (const y of [t, b]) {
+    pen.line(l - to, y, l - from, y);
+    pen.line(r + from, y, r + to, y);
+  }
+  for (const line of side.lines) {
+    const dash = [0.9, 0.7];
+    if (line.x1 === line.x2) {
+      pen.line(line.x1, t - to, line.x1, t - from, { dash });
+      pen.line(line.x1, b + from, line.x1, b + to, { dash });
+    } else if (line.kind === "lipat") {
+      if (line.x1 === l) pen.line(l - to, line.y1, l - from, line.y1, { dash });
+      if (line.x2 === r) pen.line(r + from, line.y1, r + to, line.y1, { dash });
+    }
+  }
+}
+
+function drawGuides(pen: Pen, side: SheetSide) {
+  if (side.face === "belakang" && side.cells[0].page === "poster") return;
+  for (const line of side.lines) {
+    if (line.kind === "lipat") {
+      pen.line(line.x1, line.y1, line.x2, line.y2, {
+        width: 0.12,
+        dash: [1.6, 1.6],
+        grey: 0.55,
+      });
+    } else {
+      pen.line(line.x1, line.y1, line.x2, line.y2, { width: 0.3, dash: [3, 1.6] });
+      pen.scissors(line.x1 - 7, line.y1, 6);
+    }
+  }
+}
+
+function drawDiagram(pen: Pen, plan: Imposition, side: SheetSide, x: number, y: number, w: number) {
+  const k = w / plan.geometry.paperW;
+  const g = plan.geometry;
+  const at = (mmX: number, mmY: number) => [x + mmX * k, y + mmY * k] as const;
+  pen.rect(x, y, w, g.paperH * k, { stroke: 0, width: 0.35, fill: 1 });
+  if (g.hasMarks) {
+    const [tx, ty] = at(g.trimX, g.trimY);
+    pen.rect(tx, ty, g.trimW * k, g.trimH * k, { stroke: 0.5, width: 0.15 });
+  }
+  for (const cell of side.cells) {
+    const [cx, cy] = at(cell.x + cell.w / 2, cell.y + cell.h / 2);
+    const label = cell.page === "poster" ? "POSTER" : String(cell.page);
+    const size = Math.min(cell.w, cell.h) * k * (cell.page === "poster" ? 0.2 : 0.34);
+    pen.centered(label, cx, cy, size, cell.rotation);
+  }
+  for (const line of side.lines) {
+    const [x1, y1] = at(line.x1, line.y1);
+    const [x2, y2] = at(line.x2, line.y2);
+    if (line.kind === "lipat") {
+      pen.line(x1, y1, x2, y2, { width: 0.2, dash: [1.2, 1], grey: 0.35 });
+    } else {
+      pen.line(x1, y1, x2, y2, { width: 0.7 });
+      pen.scissors(x1 - 6, y1, 6);
+    }
+  }
+}
+
+function drawCard(pen: Pen, job: PrintJob, plan: Imposition, lastPage: number) {
+  const { paperW, paperH } = plan.geometry;
+  const k = paperH / 210;
+  const template = ZINE_TEMPLATES[job.templateId];
+  const info = describeJob({
+    templateId: job.templateId,
+    paperSize: job.paperSize,
+    withMarks: job.withMarks,
+    pageCount: job.pages.length,
+  });
+  const m = 14 * k;
+  const colB = paperW * 0.56;
+
+  pen.rect(0, 0, paperW, 30 * k, { fill: 0.92 });
+  pen.text("KARTU INSTRUKSI TUKANG CETAK", m, 9 * k, 8 * k, { bold: true });
+  pen.text("Halaman 1 dan 2 cuma petunjuk, tidak ikut diperbanyak.", m, 20 * k, 4 * k);
+
+  let y = 38 * k;
+  y = pen.text(job.title || "Zine tanpa judul", m, y, 7 * k, {
+    bold: true,
+    maxW: colB - m * 2,
+    leading: 1.15,
+  });
+  if (job.author) y = pen.text(`oleh ${job.author}`, m, y, 4 * k, { grey: 0.3 });
+  y += 4 * k;
+
+  const isRiso = job.colorMode === "riso-2color";
+  const finishing = [
+    job.withMarks ? "Potong di tanda sudut" : "",
+    template.needsCut ? "gunting garis tengah" : "",
+    job.templateId === "saddle-stitch" ? "staples 2x di punggung" : "",
+    "lipat (lihat halaman 2)",
+  ].filter(Boolean);
+  const rows: Array<[string, string]> = [
+    ["Yang dicetak", lastPage === 3 ? "Halaman 3" : `Halaman 3 sampai ${lastPage}`],
+    ["Kertas", `${paperLabel(job.paperSize)}, lanskap`],
+    ["Sisi", isRiso ? `${info.sides} (per plat, lihat bawah)` : info.sides],
+    ["Skala", "100% / Actual Size. Jangan Fit to Page"],
+    [
+      "Warna",
+      isRiso
+        ? "2 plat: Fluorescent Pink dan Blue"
+        : job.colorMode === "bw-photocopy"
+          ? "Hitam-putih"
+          : "Warna penuh",
+    ],
+    ["Jenis kertas", job.paperStock],
+    ["Untuk 1 zine", `${info.sheetCount} lembar`],
+    ["Penyelesaian", finishing.join(", ").replace(/^./, (c) => c.toUpperCase())],
+    ["Ukuran jadi", info.poster ? `${info.finished}, dibuka ${info.poster}` : info.finished],
+  ];
+  const labelW = 32 * k;
+  for (const [label, value] of rows) {
+    pen.line(m, y, colB - m, y, { width: 0.12, grey: 0.7 });
+    pen.text(label, m, y + 2.2 * k, 3.8 * k, { grey: 0.35 });
+    const end = pen.text(value, m + labelW, y + 2 * k, 4.3 * k, {
+      bold: true,
+      maxW: colB - m * 2 - labelW,
+      leading: 1.25,
+    });
+    y = Math.max(end, y + 7.4 * k) + 1.8 * k;
+  }
+
+  // Kolom kanan: contoh susunan lembar dan catatan.
+  const colW = paperW - colB - m;
+  let ry = 38 * k;
+  const shown = plan.sides.slice(0, 2);
+  const diagramW = shown.length === 1 ? colW : (colW - 5 * k) / 2;
+  const diagramH = (diagramW * paperH) / paperW;
+  shown.forEach((side, i) => {
+    const x = colB + i * (diagramW + 5 * k);
+    drawDiagram(pen, plan, side, x, ry, diagramW);
+    pen.text(`Lembar ${side.sheet}, ${side.face}`, x, ry + diagramH + 2 * k, 3.6 * k, {
+      grey: 0.3,
+    });
+  });
+  ry += diagramH + 11 * k;
+
+  pen.text("Perhatikan", colB, ry, 5 * k, { bold: true });
+  ry += 8 * k;
+  const notes = [
+    "Cetak satu contoh dulu, lipat, cek urutan halamannya, baru perbanyak.",
+    ...template.printerNotes,
+    ...(isRiso
+      ? ["Tiap sisi punya dua halaman berurutan: yang pertama plat Fluorescent Pink, yang kedua plat Blue."]
+      : []),
+  ];
+  for (const note of notes) {
+    pen.rect(colB, ry + 0.4 * k, 3 * k, 3 * k, { stroke: 0, width: 0.25 });
+    ry = pen.text(note, colB + 6 * k, ry, 3.9 * k, { maxW: colW - 6 * k }) + 2 * k;
+  }
+
+  // Penggaris 50 mm: ukuran sebenarnya, tidak ikut diskalakan.
+  const ruleY = paperH - 14 * k;
+  pen.line(m, ruleY, m + 50, ruleY, { width: 0.3 });
+  for (let i = 0; i <= 50; i += 5) {
+    pen.line(m + i, ruleY, m + i, ruleY - (i % 10 === 0 ? 3 : 1.8), { width: 0.2 });
+  }
+  pen.text(
+    "Garis ini harus 50 mm. Kalau tidak pas, skala cetaknya belum 100%.",
+    m + 56,
+    ruleY - 3 * k,
+    3.6 * k,
+    { grey: 0.2 }
+  );
+}
+
+function drawFoldGuide(pen: Pen, job: PrintJob, plan: Imposition) {
+  const { paperW, paperH } = plan.geometry;
+  const k = paperH / 210;
+  const m = 14 * k;
+  const template = ZINE_TEMPLATES[job.templateId];
+  pen.text(`CARA MELIPAT: ${template.name.toUpperCase()}`, m, 12 * k, 8 * k, { bold: true });
+
+  let y = 28 * k;
+  const stepW = paperW * 0.42;
+  template.foldingSteps.forEach((step, i) => {
+    pen.text(String(i + 1), m, y - 1 * k, 9 * k, { bold: true });
+    y = pen.text(step, m + 11 * k, y, 5 * k, { maxW: stepW - 11 * k }) + 7 * k;
+  });
+
+  const areaX = m + stepW + 12 * k;
+  const areaW = paperW - areaX - m;
+  const areaH = paperH - 28 * k - m;
+  const count = plan.sides.length;
+  const label = 7 * k;
+  const gap = 5 * k;
+  let best = { cols: 1, w: 0 };
+  for (let cols = 1; cols <= count; cols++) {
+    const rowsNeeded = Math.ceil(count / cols);
+    const byWidth = (areaW - gap * (cols - 1)) / cols;
+    const byHeight = ((areaH / rowsNeeded - label) * paperW) / paperH;
+    const w = Math.min(byWidth, byHeight);
+    if (w > best.w) best = { cols, w };
+  }
+  const h = (best.w * paperH) / paperW;
+  plan.sides.forEach((side, i) => {
+    const x = areaX + (i % best.cols) * (best.w + gap);
+    const dy = 28 * k + Math.floor(i / best.cols) * (h + label);
+    drawDiagram(pen, plan, side, x, dy, best.w);
+    pen.text(`Lembar ${side.sheet}, ${side.face}`, x, dy + h + 1.4 * k, 3.4 * k, { grey: 0.3 });
+  });
+}
+
+export async function buildPrintPdf(
+  job: PrintJob,
+  onProgress?: (done: number, total: number) => void
+): Promise<Uint8Array> {
+  const { PDFDocument, StandardFonts, PrintScaling, Duplex, degrees, rgb } =
+    await import("pdf-lib");
+
+  const plan = impose(job.templateId, job.paperSize, job.withMarks, job.pages.length);
+  const g = plan.geometry;
+  const template = ZINE_TEMPLATES[job.templateId];
+  const passes = PASSES[job.colorMode];
+  const cardPages = job.withCard ? 2 : 0;
+  const lastPage = cardPages + plan.sides.length * passes.length;
+
+  await Promise.all([...job.pages, ...(job.poster ? [job.poster] : [])].map((p) => p.prepare()));
+
+  const doc = await PDFDocument.create();
+  doc.setTitle(job.title || "Zine tanpa judul");
+  if (job.author) doc.setAuthor(job.author);
+  doc.setCreator("On The Other Zine");
+  doc.setLanguage("id");
+  const fonts: Fonts = {
+    regular: await doc.embedFont(StandardFonts.Helvetica),
+    bold: await doc.embedFont(StandardFonts.HelveticaBold),
+  };
+  const addSheet = () => {
+    const page = doc.addPage([g.paperW * PT, g.paperH * PT]);
+    return { page, pen: new Pen(page, fonts, rgb, degrees) };
+  };
+
+  if (job.withCard) {
+    drawCard(addSheet().pen, job, plan, lastPage);
+    drawFoldGuide(addSheet().pen, job, plan);
+  }
+
+  const total = plan.sides.length * passes.length;
+  let done = 0;
+  for (const side of plan.sides) {
+    for (const { pass, plate } of passes) {
+      const { page, pen } = addSheet();
+      for (const cell of side.cells) {
+        const source = cell.page === "poster" ? job.poster : job.pages[cell.page - 1];
+        if (!source) continue;
+        const canvas = rasterizeCell(cell, source, pass);
+        const img = await doc.embedJpg(await toJpeg(canvas));
+        canvas.width = canvas.height = 0;
+        pen.image(
+          img,
+          cell.x - cell.bleed.left,
+          cell.y - cell.bleed.top,
+          cell.w + cell.bleed.left + cell.bleed.right,
+          cell.h + cell.bleed.top + cell.bleed.bottom
+        );
+      }
+      if (job.withFoldLines) drawGuides(pen, side);
+      drawMarks(pen, plan, side);
+      if (g.hasMarks) {
+        const slug = [
+          job.title,
+          `Lembar ${side.sheet} ${side.face}`,
+          plate ? `Plat ${plate}` : "",
+          "On The Other Zine",
+        ];
+        pen.text(slug.filter(Boolean).join("   "), g.trimX + 8, g.paperH - 5, 2.2, { grey: 0.3 });
+        const flip = (yTop: number, h: number) => (g.paperH - yTop - h) * PT;
+        page.setTrimBox(g.trimX * PT, flip(g.trimY, g.trimH), g.trimW * PT, g.trimH * PT);
+        page.setBleedBox(
+          (g.trimX - g.bleed) * PT,
+          flip(g.trimY - g.bleed, g.trimH + g.bleed * 2),
+          (g.trimW + g.bleed * 2) * PT,
+          (g.trimH + g.bleed * 2) * PT
+        );
+      }
+      done += 1;
+      onProgress?.(done, total);
+      // Beri browser waktu menggambar kemajuan.
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    }
+  }
+
+  // Dialog cetak yang mendukung langsung terisi dengan benar.
+  const prefs = doc.catalog.getOrCreateViewerPreferences();
+  prefs.setPrintScaling(PrintScaling.None);
+  prefs.setDuplex(
+    template.isDuplex && job.colorMode !== "riso-2color"
+      ? Duplex.DuplexFlipShortEdge
+      : Duplex.Simplex
+  );
+  if (cardPages) prefs.setPrintPageRange({ start: cardPages, end: lastPage - 1 });
+
+  return doc.save();
+}
+
+/** PDF biasa, satu halaman per lembar, untuk karya yang diunggah sebagai gambar. */
+export async function buildReadingPdf(
+  title: string,
+  author: string,
+  pages: PageSource[],
+  size = { w: 148, h: 210 }
+): Promise<Uint8Array> {
+  const { PDFDocument } = await import("pdf-lib");
+  const doc = await PDFDocument.create();
+  doc.setTitle(title);
+  doc.setAuthor(author);
+  for (const source of pages) {
+    await source.prepare();
+    const canvas = rasterizeCell(
+      {
+        page: 1,
+        x: 0,
+        y: 0,
+        w: size.w,
+        h: size.h,
+        rotation: 0,
+        bleed: { top: 0, right: 0, bottom: 0, left: 0 },
+      },
+      source,
+      "full-color"
+    );
+    const img = await doc.embedJpg(await toJpeg(canvas));
+    const page = doc.addPage([size.w * PT, size.h * PT]);
+    page.drawImage(img, { x: 0, y: 0, width: size.w * PT, height: size.h * PT });
+  }
+  return doc.save();
+}
+
+export function printFileName(job: Pick<PrintJob, "title" | "templateId" | "paperSize">) {
+  const name =
+    job.title.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "zine";
+  return `${name}_${job.paperSize.replace("+", "plus")}_siap-cetak.pdf`;
+}
+
+export function downloadPdf(bytes: Uint8Array, fileName: string) {
+  const url = URL.createObjectURL(
+    new Blob([bytes as Uint8Array<ArrayBuffer>], { type: "application/pdf" })
+  );
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = fileName;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 60_000);
+}
+

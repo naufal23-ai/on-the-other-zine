@@ -1,0 +1,589 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-26T05:42:17.078Z",
+  "title": "Design System: On The Other Zine",
+  "extensions": {
+    "colorMeta": {
+      "alas-potong": {
+        "role": "secondary",
+        "displayName": "Alas Potong",
+        "canonical": "#0d5546",
+        "tonalRamp": [
+          "#0a1f1a",
+          "#0b2f27",
+          "#0c4236",
+          "#0d5546",
+          "#4a7f72",
+          "#86a99f",
+          "#b6cbc2",
+          "#e2e9e2"
+        ]
+      },
+      "alas-potong-gelap": {
+        "role": "secondary",
+        "displayName": "Alas Potong Gelap",
+        "canonical": "#083a30",
+        "tonalRamp": [
+          "#081713",
+          "#08211c",
+          "#082e26",
+          "#083a30",
+          "#466b62",
+          "#849c94",
+          "#b5c3bb",
+          "#e1e6df"
+        ]
+      },
+      "terpal-biru": {
+        "role": "secondary",
+        "displayName": "Terpal Biru",
+        "canonical": "#1b4bb8",
+        "tonalRamp": [
+          "#0e1c3c",
+          "#122a60",
+          "#163a8c",
+          "#1b4bb8",
+          "#5478c8",
+          "#8da4d8",
+          "#bbc8e4",
+          "#e4e8ef"
+        ]
+      },
+      "terpal-biru-gelap": {
+        "role": "secondary",
+        "displayName": "Terpal Biru Gelap",
+        "canonical": "#12368c",
+        "tonalRamp": [
+          "#0b162f",
+          "#0d1f4a",
+          "#102b6b",
+          "#12368c",
+          "#4d68a7",
+          "#899ac2",
+          "#b8c1d7",
+          "#e3e5ea"
+        ]
+      },
+      "kuning-kasir": {
+        "role": "tertiary",
+        "displayName": "Kuning Kasir",
+        "canonical": "#ffcf24",
+        "tonalRamp": [
+          "#524410",
+          "#846c16",
+          "#c19d1d",
+          "#ffcf24",
+          "#ffdb59",
+          "#ffe68e",
+          "#ffefb8",
+          "#fff7de"
+        ]
+      },
+      "riso-merah-muda": {
+        "role": "primary",
+        "displayName": "Riso Merah Muda",
+        "canonical": "#ff4f9a",
+        "tonalRamp": [
+          "#521d33",
+          "#842c51",
+          "#c13d75",
+          "#ff4f9a",
+          "#ff7bb1",
+          "#ffa6c9",
+          "#ffc9db",
+          "#ffe8ec"
+        ]
+      },
+      "riso-merah-muda-gelap": {
+        "role": "primary",
+        "displayName": "Riso Merah Muda Gelap",
+        "canonical": "#e93683",
+        "tonalRamp": [
+          "#4c162c",
+          "#791f45",
+          "#b12b64",
+          "#e93683",
+          "#ef68a0",
+          "#f49abd",
+          "#f8c1d4",
+          "#fce5e9"
+        ]
+      },
+      "kayu-rak": {
+        "role": "tertiary",
+        "displayName": "Kayu Rak",
+        "canonical": "#a8764a",
+        "tonalRamp": [
+          "#38291b",
+          "#583f29",
+          "#805b39",
+          "#a8764a",
+          "#be9875",
+          "#d4baa1",
+          "#e5d5c3",
+          "#f5ede2"
+        ]
+      },
+      "kayu-rak-gelap": {
+        "role": "tertiary",
+        "displayName": "Kayu Rak Gelap",
+        "canonical": "#6f4726",
+        "tonalRamp": [
+          "#271b10",
+          "#3c2817",
+          "#55371e",
+          "#6f4726",
+          "#93755a",
+          "#b7a28f",
+          "#d4c6b8",
+          "#eee7de"
+        ]
+      },
+      "kertas": {
+        "role": "neutral",
+        "displayName": "Kertas",
+        "canonical": "#f3eee0",
+        "tonalRamp": [
+          "#4f4d48",
+          "#7e7b74",
+          "#b8b5aa",
+          "#f3eee0",
+          "#f6f2e6",
+          "#f9f6ec",
+          "#fbf9f0",
+          "#fefbf4"
+        ]
+      },
+      "kertas-terang": {
+        "role": "neutral",
+        "displayName": "Kertas Terang",
+        "canonical": "#fffdf7",
+        "tonalRamp": [
+          "#52524f",
+          "#84837f",
+          "#c1c0bb",
+          "#fffdf7",
+          "#fffdf7",
+          "#fffdf7",
+          "#fffdf7",
+          "#fffdf7"
+        ]
+      },
+      "kertas-redup": {
+        "role": "neutral",
+        "displayName": "Kertas Redup",
+        "canonical": "#e3dbc6",
+        "tonalRamp": [
+          "#4a4740",
+          "#767267",
+          "#aca696",
+          "#e3dbc6",
+          "#eae4d2",
+          "#f1ecdf",
+          "#f7f3e8",
+          "#fcf9f1"
+        ]
+      },
+      "tinta": {
+        "role": "neutral",
+        "displayName": "Tinta",
+        "canonical": "#161513",
+        "tonalRamp": [
+          "#0c0c0b",
+          "#0f0f0d",
+          "#131210",
+          "#161513",
+          "#504f4c",
+          "#8b8985",
+          "#b9b7b3",
+          "#e3e1dc"
+        ]
+      },
+      "tinta-2": {
+        "role": "neutral",
+        "displayName": "Tinta 2",
+        "canonical": "#4a443b",
+        "tonalRamp": [
+          "#1c1a17",
+          "#292621",
+          "#3a352e",
+          "#4a443b",
+          "#77726a",
+          "#a5a199",
+          "#c9c6bf",
+          "#e9e7e0"
+        ]
+      },
+      "tinta-3": {
+        "role": "neutral",
+        "displayName": "Tinta 3",
+        "canonical": "#665e52",
+        "tonalRamp": [
+          "#24221e",
+          "#37332d",
+          "#4f493f",
+          "#665e52",
+          "#8c867b",
+          "#b3aea5",
+          "#d1cdc6",
+          "#edeae3"
+        ]
+      },
+      "merah-salah": {
+        "role": "neutral",
+        "displayName": "Merah Salah",
+        "canonical": "#c42d18",
+        "tonalRamp": [
+          "#40130c",
+          "#661b10",
+          "#952414",
+          "#c42d18",
+          "#d36150",
+          "#e29588",
+          "#edbfb4",
+          "#f8e4dc"
+        ]
+      },
+      "hijau-ok": {
+        "role": "neutral",
+        "displayName": "Hijau Ok",
+        "canonical": "#0b6146",
+        "tonalRamp": [
+          "#09231a",
+          "#0a3527",
+          "#0a4b36",
+          "#0b6146",
+          "#488872",
+          "#85af9f",
+          "#b6cec2",
+          "#e2eae2"
+        ]
+      },
+      "malam-ruang": {
+        "role": "neutral",
+        "displayName": "Malam Ruang",
+        "canonical": "#171b19",
+        "tonalRamp": [
+          "#0d0e0c",
+          "#101210",
+          "#131615",
+          "#171b19",
+          "#515451",
+          "#8b8c88",
+          "#b9b9b4",
+          "#e3e2dc"
+        ],
+        "mood": "malam"
+      },
+      "malam-ruang-gelap": {
+        "role": "neutral",
+        "displayName": "Malam Ruang Gelap",
+        "canonical": "#0f1211",
+        "tonalRamp": [
+          "#0a0b0a",
+          "#0c0d0c",
+          "#0d100f",
+          "#0f1211",
+          "#4b4d4b",
+          "#878884",
+          "#b7b7b2",
+          "#e2e1db"
+        ],
+        "mood": "malam"
+      },
+      "malam-kertas": {
+        "role": "neutral",
+        "displayName": "Malam Kertas",
+        "canonical": "#1b1f1d",
+        "tonalRamp": [
+          "#0e0f0e",
+          "#121412",
+          "#161918",
+          "#1b1f1d",
+          "#545754",
+          "#8d8e8a",
+          "#bbbab6",
+          "#e4e2dd"
+        ],
+        "mood": "malam"
+      },
+      "malam-kertas-terang": {
+        "role": "neutral",
+        "displayName": "Malam Kertas Terang",
+        "canonical": "#232826",
+        "tonalRamp": [
+          "#101210",
+          "#161817",
+          "#1c201e",
+          "#232826",
+          "#5a5d5a",
+          "#91938f",
+          "#bdbdb8",
+          "#e5e3de"
+        ],
+        "mood": "malam"
+      },
+      "malam-tinta": {
+        "role": "neutral",
+        "displayName": "Malam Tinta",
+        "canonical": "#f1f3ec",
+        "tonalRamp": [
+          "#4e4f4c",
+          "#7d7e7a",
+          "#b7b8b3",
+          "#f1f3ec",
+          "#f5f6ef",
+          "#f8f8f2",
+          "#fbfaf4",
+          "#fdfcf6"
+        ],
+        "mood": "malam"
+      },
+      "hijau-pemindai": {
+        "role": "primary",
+        "displayName": "Hijau Pemindai",
+        "canonical": "#3dff8f",
+        "tonalRamp": [
+          "#185230",
+          "#23844b",
+          "#30c16d",
+          "#3dff8f",
+          "#6effa9",
+          "#9efec3",
+          "#c5fed8",
+          "#e8fdeb"
+        ],
+        "mood": "malam"
+      },
+      "hijau-pemindai-gelap": {
+        "role": "primary",
+        "displayName": "Hijau Pemindai Gelap",
+        "canonical": "#22e078",
+        "tonalRamp": [
+          "#104929",
+          "#157440",
+          "#1caa5c",
+          "#22e078",
+          "#59e798",
+          "#91efb8",
+          "#bdf4d1",
+          "#e4fae8"
+        ],
+        "mood": "malam"
+      }
+    },
+    "typographyMeta": {
+      "display": {
+        "displayName": "Judul Guntingan",
+        "purpose": "Judul hero saja."
+      },
+      "display-malam": {
+        "displayName": "Judul Toner",
+        "purpose": "Menggantikan judul di suasana malam, dengan filter SVG #toner."
+      },
+      "headline": {
+        "displayName": "Judul Halaman",
+        "purpose": "Judul halaman dan bagian."
+      },
+      "body": {
+        "displayName": "Teks Kerja",
+        "purpose": "Semua teks antarmuka."
+      },
+      "body-lead": {
+        "displayName": "Pengantar",
+        "purpose": "Paragraf di bawah judul hero dan bagian."
+      },
+      "label": {
+        "displayName": "Label",
+        "purpose": "Label isian dan tahap penggaris."
+      },
+      "ukuran": {
+        "displayName": "Angka Ukuran",
+        "purpose": "Nomor alas potong dan ukuran kertas."
+      }
+    },
+    "shadows": [
+      {
+        "name": "bayang-kertas",
+        "value": "0 1px 1px rgb(20 12 4 / 0.14), 0 10px 22px -10px rgb(20 12 4 / 0.38)",
+        "purpose": "Kertas dan tombol yang menempel di meja."
+      },
+      {
+        "name": "bayang-angkat",
+        "value": "0 2px 3px rgb(20 12 4 / 0.16), 0 26px 38px -16px rgb(20 12 4 / 0.5)",
+        "purpose": "Benda yang sedang dipegang, pegangan penggaris."
+      },
+      {
+        "name": "bayang-dialog",
+        "value": "0 40px 90px -20px rgb(0 0 0 / 0.6)",
+        "purpose": "Lembar dialog."
+      },
+      {
+        "name": "pendar-pemindai",
+        "value": "0 0 22px rgb(61 255 143 / 0.55)",
+        "purpose": "Benda aktif di suasana malam."
+      }
+    ],
+    "motion": [
+      {
+        "name": "gerak",
+        "value": "cubic-bezier(0.16, 1, 0.3, 1)",
+        "purpose": "Transisi benda: buku terangkat, barang di terpal, tombol."
+      },
+      {
+        "name": "warna",
+        "value": "160ms",
+        "purpose": "Perubahan warna hover tombol."
+      },
+      {
+        "name": "angkat",
+        "value": "420ms",
+        "purpose": "Buku dan barang terangkat saat disentuh."
+      },
+      {
+        "name": "lipat",
+        "value": "5200ms",
+        "purpose": "Satu putaran animasi lipat 3D siang."
+      },
+      {
+        "name": "fotokopi",
+        "value": "11000ms",
+        "purpose": "Satu putaran mesin fotokopi malam."
+      }
+    ],
+    "breakpoints": [
+      {
+        "name": "sm",
+        "value": "640px"
+      },
+      {
+        "name": "lg",
+        "value": "1024px"
+      }
+    ],
+    "moods": {
+      "siang": "default",
+      "malam": "html[data-suasana=\"malam\"], otomatis 19.00–05.00 waktu perangkat"
+    }
+  },
+  "components": [
+    {
+      "name": "Tombol Utama",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "Satu aksi utama per bagian.",
+      "html": "<button class=\"ds-btn-utama\">Mulai bikin zine</button>",
+      "css": ".ds-btn-utama{display:inline-flex;align-items:center;justify-content:center;gap:.5rem;min-height:2.75rem;padding:.55rem 1.1rem;border-radius:3px;font-family:'Schibsted Grotesk',system-ui,sans-serif;font-weight:650;line-height:1.2;border:0;cursor:pointer;transition:background-color 160ms,transform 220ms cubic-bezier(.16,1,.3,1);background:#ff4f9a;color:#161513;box-shadow:0 1px 1px rgb(20 12 4/.14),0 10px 22px -10px rgb(20 12 4/.38)}.ds-btn-utama:hover{background:#e93683}.ds-btn-utama:focus-visible{outline:3px solid #ff4f9a;outline-offset:2px}.ds-btn-utama:active{transform:translateY(1px)}"
+    },
+    {
+      "name": "Tombol Kertas",
+      "kind": "button",
+      "refersTo": "button-kertas",
+      "description": "Aksi kedua di samping tombol utama.",
+      "html": "<button class=\"ds-btn-kertas\">Baca rak arsip</button>",
+      "css": ".ds-btn-kertas{display:inline-flex;align-items:center;justify-content:center;gap:.5rem;min-height:2.75rem;padding:.55rem 1.1rem;border-radius:3px;font-family:'Schibsted Grotesk',system-ui,sans-serif;font-weight:650;line-height:1.2;border:0;cursor:pointer;transition:background-color 160ms,transform 220ms cubic-bezier(.16,1,.3,1);background:#fffdf7;color:#161513;box-shadow:0 1px 1px rgb(20 12 4/.14),0 10px 22px -10px rgb(20 12 4/.38)}.ds-btn-kertas:hover{background:#e3dbc6}.ds-btn-kertas:focus-visible{outline:3px solid #ff4f9a;outline-offset:2px}.ds-btn-kertas:active{transform:translateY(1px)}"
+    },
+    {
+      "name": "Tombol Tinta",
+      "kind": "button",
+      "refersTo": "button-tinta",
+      "description": "Aksi tegas di permukaan terang.",
+      "html": "<button class=\"ds-btn-tinta\">Unduh PDF siap cetak</button>",
+      "css": ".ds-btn-tinta{display:inline-flex;align-items:center;justify-content:center;gap:.5rem;min-height:2.75rem;padding:.55rem 1.1rem;border-radius:3px;font-family:'Schibsted Grotesk',system-ui,sans-serif;font-weight:650;line-height:1.2;border:0;cursor:pointer;transition:background-color 160ms,transform 220ms cubic-bezier(.16,1,.3,1);background:#161513;color:#fffdf7}.ds-btn-tinta:hover{background:#363430}.ds-btn-tinta:focus-visible{outline:3px solid #ff4f9a;outline-offset:2px}.ds-btn-tinta:active{transform:translateY(1px)}"
+    },
+    {
+      "name": "Isian",
+      "kind": "input",
+      "refersTo": "input",
+      "description": "Isian teks formulir titip karya dan profil.",
+      "html": "<label class=\"ds-label\">Judul zine<input class=\"ds-isian\" placeholder=\"Catatan warung kopi\"></label>",
+      "css": ".ds-label{display:block;font:620 .875rem 'Schibsted Grotesk',system-ui,sans-serif;color:#161513}.ds-isian{display:block;width:100%;margin-top:.3rem;min-height:2.75rem;padding:.55rem .75rem;border:1.5px solid rgb(22 21 19/.38);border-radius:3px;background:#fffdf7;color:#161513;font:400 1rem 'Schibsted Grotesk',system-ui,sans-serif}.ds-isian::placeholder{color:#665e52}.ds-isian:focus-visible{outline:3px solid #ff4f9a;outline-offset:2px}"
+    },
+    {
+      "name": "Pilihan Template",
+      "kind": "chip",
+      "description": "Pilihan contoh lipatan di hero, di atas alas potong.",
+      "html": "<div class=\"ds-alas\"><span class=\"ds-chip ds-on\">Mini Zine</span><span class=\"ds-chip\">Booklet Staples</span><span class=\"ds-chip\">Poster Lipat</span></div>",
+      "css": ".ds-alas{display:flex;gap:.5rem;padding:16px;background:#0d5546;border-radius:3px}.ds-chip{padding:.5rem .875rem;border-radius:3px;box-shadow:inset 0 0 0 1px rgb(255 255 255/.4);color:#fff;font:600 1rem 'Schibsted Grotesk',system-ui,sans-serif;cursor:pointer}.ds-chip:hover{background:rgb(255 255 255/.08)}.ds-chip.ds-on{background:#fffdf7;color:#161513}"
+    },
+    {
+      "name": "Navigasi",
+      "kind": "nav",
+      "description": "Bilah atas dengan sakelar suasana.",
+      "html": "<nav class=\"ds-nav\"><b>On The Other Zine</b><a href=\"#\">Bikin zine</a><a href=\"#\">Rak arsip</a><a href=\"#\">Lapak</a><a href=\"#\">Titip karya</a><span class=\"ds-sakelar\"><i>Otomatis</i><i class=\"ds-on\">Siang</i><i>Malam</i></span></nav>",
+      "css": ".ds-nav{display:flex;align-items:center;gap:1.25rem;padding:.75rem 1rem;background:#f3eee0;color:#161513;font:500 .9375rem 'Schibsted Grotesk',system-ui,sans-serif;border-bottom:1px solid rgb(22 21 19/.16)}.ds-nav b{font-weight:800;margin-right:auto}.ds-nav a{color:inherit;text-decoration:none}.ds-nav a:hover{text-decoration:underline;text-underline-offset:.2em}.ds-nav a:focus-visible{outline:3px solid #ff4f9a;outline-offset:2px}.ds-sakelar{display:flex;border:1px solid rgb(22 21 19/.38);border-radius:3px}.ds-sakelar i{font-style:normal;font-size:.8rem;padding:.25rem .5rem}.ds-sakelar .ds-on{background:#161513;color:#fffdf7}"
+    },
+    {
+      "name": "Penggaris Lipat",
+      "kind": "custom",
+      "refersTo": "penggaris",
+      "description": "Signature: penggaris yang memajukan lipatan atau mesin fotokopi.",
+      "html": "<input class=\"ds-penggaris\" type=\"range\" min=\"0\" max=\"1000\" value=\"400\" aria-label=\"Geser untuk melipat\">",
+      "css": ".ds-penggaris{appearance:none;width:100%;height:3.25rem;margin:0;border-radius:3px;background:repeating-linear-gradient(90deg,#161513 0 1.5px,transparent 1.5px 10%) .5rem 0/calc(100% - 1rem) 1.05rem no-repeat,repeating-linear-gradient(90deg,rgb(22 21 19/.55) 0 1px,transparent 1px 2%) .5rem 0/calc(100% - 1rem) .55rem no-repeat,linear-gradient(#ffe27c,#ffcf24);box-shadow:0 1px 1px rgb(20 12 4/.14),0 10px 22px -10px rgb(20 12 4/.38);cursor:grab}.ds-penggaris::-webkit-slider-thumb{appearance:none;width:2.75rem;height:3.9rem;border-radius:3px;background:linear-gradient(90deg,transparent 46%,#161513 46% 54%,transparent 54%) center/100% 1.5rem no-repeat,#ff4f9a;box-shadow:0 2px 3px rgb(20 12 4/.16),0 26px 38px -16px rgb(20 12 4/.5)}.ds-penggaris::-moz-range-thumb{width:2.75rem;height:3.9rem;border:0;border-radius:3px;background:#ff4f9a}.ds-penggaris:focus-visible{outline:3px solid #ff4f9a;outline-offset:2px}"
+    }
+  ],
+  "narrative": {
+    "northStar": "Toko zine yang digelar",
+    "overview": "Setiap bagian situs adalah satu permukaan nyata di toko zine: alas potong hijau bergaris milimeter, meja kasir kuning, rak kayu, terpal biru lapak. Pengunjung tidak melihat \"kartu fitur\", mereka melihat barang di atas permukaan. Material memberi rasa, tetapi karya pengguna selalu memimpin: warna sampul, halaman, dan PDF tidak pernah diubah oleh tema.\n\nPukul 19.00 sampai 05.00 waktu perangkat, toko yang sama berubah jadi **kios fotokopi jam 2 pagi**: ruang gelap, kertas fotokopian bertitik toner, rak besi, satu warna aksi hijau pemindai, dan huruf judul bertekstur toner. Token warnanya sama, hanya nilainya yang ditukar, jadi setiap halaman ikut berubah tanpa kode terpisah.\n\nHalaman kerja (studio, rak, lapak, formulir) memakai pola antarmuka yang akrab. Dunia toko hanya hadir lewat material, tidak lewat tata letak yang aneh.",
+    "keyCharacteristics": [
+      "Permukaan fisik, bukan kartu: alas potong, terpal, meja kasir, rak.",
+      "Sudut kertas hampir tajam (3px), bayangan kertas yang menempel di meja.",
+      "Satu warna aksi per suasana: merah muda riso di siang hari, hijau pemindai di malam hari.",
+      "Huruf judul seperti guntingan kertas; angka ukuran memakai huruf monospace kecil.",
+      "Gerak punya fungsi: melipat, memindai, mencetak. Semua bisa digeser lewat penggaris."
+    ],
+    "rules": [
+      {
+        "name": "The Satu Tinta Aksi Rule",
+        "body": "Hanya ada satu warna aksi per suasana. Merah muda riso dan hijau pemindai tidak pernah tampil bersama.",
+        "section": "colors"
+      },
+      {
+        "name": "The Tinta Pekat Rule",
+        "body": "Teks di atas warna terang (riso, kasir, hijau pemindai) selalu memakai `--pekat` (#161513), di kedua suasana. `--tinta` berubah terang di malam hari, jadi jangan dipakai di atas warna aksi.",
+        "section": "colors"
+      },
+      {
+        "name": "The Karya Tidak Ikut Tema Rule",
+        "body": "Sampul, halaman zine, pembaca, dan PDF tidak pernah berubah warna karena suasana. Pengecualian satu-satunya: sampul di rak tampil hitam-putih di malam hari dan kembali berwarna saat disentuh atau difokus.",
+        "section": "colors"
+      },
+      {
+        "name": "The Selalu Terang Rule",
+        "body": "Permukaan yang harus tetap seperti kertas di malam hari (lembar kertas di studio, kartu instruksi) diberi kelas `.selalu-terang`, yang mengembalikan token kertas dan tinta siang.",
+        "section": "colors"
+      },
+      {
+        "name": "The Guntingan Hanya Untuk Judul Rule",
+        "body": "Londrina Solid dan Archivo Black hanya untuk judul (`.judul`). Tombol, label, dan teks panjang selalu Schibsted Grotesk.",
+        "section": "typography"
+      },
+      {
+        "name": "The Seimbang Rule",
+        "body": "Judul memakai `text-wrap: balance`, paragraf memakai `text-wrap: pretty`.",
+        "section": "typography"
+      },
+      {
+        "name": "The Benda Di Atas Meja Rule",
+        "body": "Bayangan selalu menjelaskan benda nyata yang terletak di permukaan. Bila tidak bisa dijelaskan sebagai benda, jangan beri bayangan.",
+        "section": "elevation"
+      }
+    ],
+    "dos": [
+      "Do ganti warna lewat token (`--riso`, `--kertas`, `--tinta`, dan lainnya) supaya suasana malam ikut berubah tanpa kode tambahan.",
+      "Do pakai `--pekat` untuk teks di atas riso, kasir, dan hijau pemindai.",
+      "Do pakai `.selalu-terang` untuk permukaan yang harus tetap kertas di malam hari.",
+      "Do jaga kontras teks minimal 4.5:1 di kedua suasana.",
+      "Do hormati `prefers-reduced-motion`: tampilkan keadaan akhir, bukan animasi.",
+      "Do pakai istilah fotokopian (\"lipat\", \"potong\", \"bolak-balik\", \"tukang cetak\"), bukan istilah aplikasi."
+    ],
+    "donts": [
+      "Don't pakai susunan hero + tiga kartu fitur.",
+      "Don't tambahkan eyebrow / kicker kecil di atas judul.",
+      "Don't pakai emoji sebagai ikon; pakai lucide-react.",
+      "Don't ubah warna karya, halaman zine, pembaca, atau PDF karena suasana.",
+      "Don't tulis testimoni, jumlah pengguna, atau klaim penjualan yang belum ada.",
+      "Don't tampilkan merah muda riso dan hijau pemindai bersamaan."
+    ]
+  }
+}
