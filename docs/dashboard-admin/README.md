@@ -1,6 +1,6 @@
 # Buku toko: dashboard admin On The Other Zine
 
-Versi 0.1 · 27 Desember 2026 · status: desain, belum ada kode
+Versi 0.2 · 29 Desember 2026 · status: desain selesai, tahap 1 sedang dibangun
 
 - Berkas desain terbaru: [buku-toko-gelap.figcraft](buku-toko-gelap.figcraft) (buka di FigCraft; halaman Laptop, HP, dan Web utama bisa diklik sebagai prototipe)
 - Gambar tiap layar: [gambar-gelap/](gambar-gelap/)
@@ -19,6 +19,10 @@ Semua nama, pesanan, dan angka di desain adalah contoh. Angkanya dihitung dari s
 | Komisi | Bawaan bisa diatur, bisa ditimpa per kreator atau per pesanan sebelum dana dilepas |
 | Biaya gateway | Dibayar pembeli. QRIS dikunci ditanggung toko (lihat "Harus dipastikan") |
 | Tahan stok pesanan WhatsApp | 24 jam, lalu kembali otomatis |
+| Pesanan di tahap 1 | Lewat toko hanya untuk barang di rak toko (milik sendiri dan titipan yang fisiknya di toko). Barang yang dikirim kreator sendiri tetap lewat WhatsApp kreator sampai izin menampung dananya jelas |
+| Keranjang | Satu pesanan boleh berisi beberapa barang; pembeli transfer sekali ke rekening toko |
+| Ongkir | Dihitung otomatis di web dari tabel tarif buatan admin (wilayah tujuan × berat). Barang kiriman kreator kelak dihitung dari kota kreator dan dikirim kreator |
+| Batal dan uang kembali | Pesanan belum lunas bisa dibatalkan (tahanan dilepas). Pesanan lunas dibatalkan lewat jurnal balik: uang keluar dicatat, stok kembali. Alur keluhan pembeli belum ada |
 | Harga pokok | Rata-rata bergerak |
 | Penyusutan | Garis lurus, umur dari kelompok pajak (kelompok 1: 4 tahun, kelompok 2: 8 tahun), bisa diubah |
 | Akun uang | Kas tunai, rekening bank, e-wallet, ditambah saldo gateway |
@@ -69,7 +73,9 @@ Dashboard dibangun di aplikasi Next.js dan proyek Supabase yang sama, di rute `/
 
 Yang perlu ditambah atau diubah:
 
-- Tabel baru: `accounts`, `journal_entries`, `journal_lines`, `inventory_items`, `stock_moves`, `stock_holds`, `orders`, `order_items`, `payments`, `payouts`, `bank_statements`, `bank_lines`, `assets`, `commission_rules`, `period_closings`, `staff`.
+- Tabel tahap 1 (sudah ada di [`supabase/buku-toko.sql`](../../supabase/buku-toko.sql), dijalankan sesudah `schema.sql`): `staff`, `accounts`, `journal_entries`, `journal_lines`, `period_closings`, `store_settings`, `shipping_rates`, `inventory_items`, `stock_moves`, `orders`, `order_items`. Tahanan stok dicatat di `inventory_items.held` dan batas waktunya di `orders.hold_until`, jadi tidak perlu tabel `stock_holds` sendiri.
+- Tabel tahap berikutnya: `payments`, `payouts`, `bank_statements`, `bank_lines`, `assets`, `commission_rules`.
+- Aturan SQL diuji dengan PGlite (Postgres di Node) di `tests/buku-toko.test.ts`, termasuk jurnal seimbang, bulan tertutup, rata-rata bergerak, komisi titipan, tahanan kedaluwarsa, batal lunas, dan hapus akun kreator.
 - `catalog_items` sekarang bisa diubah langsung oleh pemilik karya, termasuk `stock_count`. Untuk barang yang stoknya dipegang toko, kolom itu harus dikunci dan hanya diubah lewat fungsi database.
 - Jurnal tidak pernah diubah atau dihapus; koreksi memakai jurnal balik. Database menolak jurnal yang tidak seimbang dan bulan yang sudah ditutup.
 - Webhook gateway diverifikasi tanda tangannya dan aman bila terkirim dua kali (kunci unik per pembayaran). Kunci rahasianya hanya di server.
@@ -89,4 +95,4 @@ Tahap 1 sampai 3 sudah berguna tanpa gateway.
 - **Menampung dana penjual lain** bisa punya syarat izin. Tanyakan ke penyedia gateway apakah tersedia akun marketplace dengan pembagian dana, dan minta jawabannya tertulis.
 - **Biaya QRIS** umumnya tidak boleh dibebankan ke pembeli. Pastikan aturan terbaru dan tarifnya ke penyedia. Angka 0,7% dan Rp 4.500 di desain hanya contoh.
 - **Kelompok pajak aset** dan perlakuan pajak lainnya sebaiknya dicek dengan konsultan pajak.
-- **Belum diputuskan:** ongkir, refund dan keluhan pembeli, serta batas waktu dana kreator boleh ditahan.
+- **Belum diputuskan:** alur keluhan pembeli, dan batas waktu dana kreator boleh ditahan.
